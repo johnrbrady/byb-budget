@@ -25,9 +25,10 @@ test("PWA manifest names real square any and maskable icons", () => {
 });
 
 test("TrueNAS community package is complete and pinned to the release image", () => {
+  // Mirrors upstream truenas/apps, which carries no app_migrations.yaml for
+  // this app (re-synced 2026-11-30, OPEN-009).
   const required = [
     "app.yaml",
-    "app_migrations.yaml",
     "item.yaml",
     "ix_values.yaml",
     "questions.yaml",
