@@ -88,6 +88,9 @@ beforeEach(() => {
   jest.useFakeTimers({ now: FIXED_NOW, doNotFake: REAL_TIMER_APIS });
   mediaState = { ...MEDIA_DEFAULTS };
   installMatchMedia();
+  // BudgetApp remembers the current screen for the browser session; each test
+  // starts on Home like a fresh tab.
+  sessionStorage.clear();
 });
 
 afterEach(() => {

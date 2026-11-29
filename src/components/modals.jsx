@@ -1,7 +1,48 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { PALETTE } from "../lib/constants.js";
 import { IconMoon, IconSun, IconClose } from "./Icons.jsx";
 import { askConfirm } from "./ConfirmDialog.jsx";
+import { CURRENCIES, householdSettings } from "../lib/utils.js";
+
+// Shown in Settings so anyone reporting a problem can say exactly which build
+// they are on (F-08). Both come from vite.config.js; tests have neither.
+const APP_VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "dev";
+const GIT_COMMIT = typeof __GIT_COMMIT__ !== "undefined" ? __GIT_COMMIT__ : "";
+const BUILD_TIME = typeof __BUILD_TIME__ !== "undefined" ? __BUILD_TIME__ : "";
+
+const allTimeZones = () => {
+  try { return typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []; } catch { return []; }
+};
+
+// A temporary password, with a Copy button and (on a phone) Share, so it can
+// go straight into a message instead of being retyped (F-09).
+function TemporaryPassword({ credential, styles }) {
+  const [copied, setCopied] = useState("");
+  const text = `Your BYB! sign-in for ${credential.name}: temporary password ${credential.password}. You'll choose your own when you first sign in. It stops working after 7 days.`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(credential.password); setCopied("Copied"); }
+    catch { setCopied("Couldn't copy — press and hold the password to select it"); }
+  };
+  const share = async () => {
+    try { await navigator.share({ title: "BYB! temporary password", text }); } catch { /* cancelled */ }
+  };
+  return (
+    <div data-testid="temporary-password" style={{ marginTop: 10, padding: 12, borderRadius: 8, background: "var(--byb-surface-sunken)", border: `1px solid ${styles.border}` }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: styles.textMuted, marginBottom: 6 }}>Temporary password for {credential.name}</div>
+      <div style={{ fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace", fontSize: 18, letterSpacing: 1, overflowWrap: "anywhere", userSelect: "all" }}>{credential.password}</div>
+      <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+        <button type="button" style={{ ...styles.button, minHeight: 44 }} onClick={copy}>Copy</button>
+        {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
+          <button type="button" style={{ ...styles.buttonGhost, minHeight: 44 }} onClick={share}>Share…</button>
+        )}
+        {copied && <span role="status" style={{ alignSelf: "center", fontSize: 13, color: styles.textMuted }}>{copied}</span>}
+      </div>
+      <div style={{ fontSize: 13, color: styles.textMuted, marginTop: 8 }}>
+        It is shown only once. {credential.name} will choose their own password when they first sign in. It stops working after 7 days.
+      </div>
+    </div>
+  );
+}
 
 export function WelcomeModal({ onClose, styles }) {
   const mobile = styles.isMobile;
@@ -13,7 +54,7 @@ export function WelcomeModal({ onClose, styles }) {
         {/* Logo / brand */}
         <div style={{ textAlign: "center", marginBottom: 28 }}>
           <img src="/logo.png" alt="BYB!" style={{ width: 84, height: 84, borderRadius: "50%", background: "#FFF", objectFit: "contain", filter: "drop-shadow(0 3px 12px rgba(0,0,0,0.13))" }} onError={(e) => { e.target.style.display = "none"; }} />
-          <div style={{ marginTop: 14, fontSize: 28, fontWeight: 800, color: PALETTE.primary, letterSpacing: -0.5 }}>BYB!</div>
+          <div style={{ marginTop: 14, fontSize: 28, fontWeight: 800, color: "var(--byb-primary-text)", letterSpacing: -0.5 }}>BYB!</div>
           <div style={{ color: styles.textMuted, fontSize: 14, marginTop: 4 }}>Ban' Yuh Belly Budgeting</div>
         </div>
 
@@ -25,7 +66,7 @@ export function WelcomeModal({ onClose, styles }) {
 
         {/* Welcome message */}
         <div style={{ fontSize: 14.5, color: styles.text }}>
-          <p style={{ ...p, fontStyle: "italic", color: PALETTE.primaryDeep, fontWeight: 600, fontSize: 15 }}>"Ban' yuh belly"</p>
+          <p style={{ ...p, fontStyle: "italic", color: "var(--byb-text)", fontWeight: 600, fontSize: 15 }}>"Ban' yuh belly"</p>
           <p style={p}>It is a Caribbean saying, and if you grew up in Trinidad, Tobago, Guyana, or Grenada, you know exactly what it means. It means brace yourself, tighten up, and prepare for hard times ahead. It is the kind of thing your grandmother would tell you when money was scarce and sacrifice was necessary.</p>
           <p style={p}>But we built this app so that you never have to hear those words again. When you know where every dollar is going, hard times stop catching you off guard. You stop surviving and you start building. Real wealth. Real peace of mind. Month by month.</p>
           <p style={{ ...p, marginBottom: 24 }}>This is a passion project, built with love for the people close to us. We hope it serves you well, and we hope it gives your family the same clarity and confidence it gave ours.</p>
@@ -35,29 +76,37 @@ export function WelcomeModal({ onClose, styles }) {
           <p style={{ fontWeight: 700, fontSize: 15, marginBottom: 16, color: styles.text }}>Getting started</p>
           <ol style={{ paddingLeft: 22, margin: 0, display: "flex", flexDirection: "column", gap: 14, fontSize: 14, lineHeight: 1.75 }}>
             <li><strong>Fill your envelopes</strong> — Go to the Envelopes tab at the start of each month and hit Fill Envelopes. The very first time, you will be asked how you want to set things up. You can let the app fill everything automatically using sensible starting percentages, or you can go envelope by envelope and set the amounts yourself. If your total ever goes over your monthly income the app will warn you so you can adjust.</li>
-            <li><strong>Log your money in</strong> — Use Add Income on the Dashboard whenever money lands. Pick the stream it came from (or create a new one on the spot), then choose whether it stays unallocated, fills your envelopes, or goes straight to specific ones.</li>
-            <li><strong>Log your spending</strong> — Use Add Transaction on the Dashboard or in the Transactions tab to record expenses as they happen. Do not let them pile up at the end of the month.</li>
+            <li><strong>Log your money in</strong> — Use Add Income on Home whenever money lands. Pick the stream it came from (or create a new one on the spot), then choose whether it stays unallocated, fills your envelopes, or goes straight to specific ones.</li>
+            <li><strong>Log your spending</strong> — Use Add Transaction on Home or in the Transactions tab to record expenses as they happen. Do not let them pile up at the end of the month.</li>
             <li><strong>Move money around</strong> — Life does not always follow a plan. Use the Transfer option in Add Transaction to shift money between envelopes when you need to without losing track of where it went.</li>
             <li><strong>Your Savings envelope</strong> — This one is special. It builds up over time, it sits at the bottom of every list, and you cannot delete it. Treat it like it is not yours to touch until you are ready.</li>
-            <li><strong>Your Unallocated balance</strong> — This is money that has landed in your account but has not been assigned to an envelope yet. When you fill envelopes, money moves out of Unallocated into each one. If it is positive, find it a home. At the end of the month use the Reconcile button on the Dashboard to sweep up any leftover surpluses and cover any shortfalls automatically.</li>
-            <li><strong>Track what you own</strong> — The Reports tab lets you add assets like your bank account balance, superannuation, investment accounts, or property value. These are manual snapshots but they give you the full picture of where you stand financially, not just where your spending is going.</li>
+            <li><strong>Your Unallocated balance</strong> — This is money that has landed in your account but has not been assigned to an envelope yet. When you fill envelopes, money moves out of Unallocated into each one. If it is positive, find it a home. At the end of the month use Reconcile on Home: money left in everyday envelopes covers any that went over, then Unallocated covers what is still owed. Anything still owed carries into next month. You can undo it from Reports.</li>
+            <li><strong>Track what you own</strong> — The Reports tab lets you add assets like your bank account balance, retirement savings, investment accounts, or property value. These are manual snapshots but they give you the full picture of where you stand financially, not just where your spending is going.</li>
             <li><strong>Know your numbers</strong> — The Reports tab gives you spending trends, category breakdowns, and charts. Check it at the end of each month. That five minutes will tell you everything you need to know.</li>
-            <li><strong>Set up your bills</strong> — Add your regular payments in the Recurring tab so nothing sneaks up on you.</li>
+            <li><strong>Set up your bills</strong> — Add your regular payments in the Bills tab. When one is due, Home tells you and one tap posts it.</li>
           </ol>
         </div>
 
-        <button
-          style={{ ...styles.button, width: "100%", marginTop: 32, padding: 16, fontSize: 15, fontWeight: 700, borderRadius: 10 }}
-          onClick={onClose}
-        >
-          Agree and let's get started
-        </button>
+        <div style={{ position: "sticky", bottom: mobile ? -36 : -40, marginTop: 24, padding: "12px 0", background: styles.surface, borderTop: `1px solid ${styles.border}` }}>
+          <button
+            style={{ ...styles.button, width: "100%", padding: 16, fontSize: 15, fontWeight: 700, borderRadius: 10 }}
+            onClick={onClose}
+          >
+            Agree and let's get started
+          </button>
+        </div>
       </div>
     </div>
   );
 }
 
-export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme, setTheme, activeUserId, onShowWelcome, onResetBalances, onClose, styles }) {
+export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme, setTheme, activeUserId, onShowWelcome, onResetBalances, onLogout, onFlushPending, onHouseholdChanged, onClose, styles }) {
+  const startSettings = householdSettings();
+  const [currency, setCurrency] = useState(startSettings.currency);
+  const [timeZone, setTimeZone] = useState(startSettings.timeZone);
+  const [householdMsg, setHouseholdMsg] = useState("");
+  const [householdSaving, setHouseholdSaving] = useState(false);
+  const [roleMsg, setRoleMsg] = useState("");
   const [nameVal, setNameVal] = useState(user?.name || "");
   const [nameLoading, setNameLoading] = useState(false);
   const [nameMsg, setNameMsg] = useState("");
@@ -71,6 +120,22 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
   const [addUserLoading, setAddUserLoading] = useState(false);
   const [addUserMsg, setAddUserMsg] = useState("");
   const [temporaryCredential, setTemporaryCredential] = useState(null);
+  const [apiKeyNotice, setApiKeyNotice] = useState(null);
+
+  // A short integrations key still works (DEC-028); the owner is reminded here
+  // to lengthen it when convenient. Anything unexpected just shows nothing.
+  useEffect(() => {
+    if (!isAdmin || !authToken) return undefined;
+    let live = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin/notices", { headers: { Authorization: `Bearer ${authToken}` } });
+        const data = res && res.ok ? await res.json() : null;
+        if (live && data?.apiKeyShort === true) setApiKeyNotice({ length: Number(data.recommendedApiKeyLength) || 24 });
+      } catch { /* the reminder is optional */ }
+    })();
+    return () => { live = false; };
+  }, [isAdmin, authToken]);
 
   const mobile = styles.isMobile;
   const dark = styles.dark;
@@ -92,7 +157,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
       } else {
         setNameMsg(data.error || "Failed");
       }
-    } catch { setNameMsg("Server unreachable — make sure both servers are running (npm start)."); }
+    } catch { setNameMsg("Can't reach BYB! right now. Check your connection and try again."); }
     setNameLoading(false);
   };
 
@@ -133,7 +198,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
       } else {
         setAddUserMsg(data.error || "Failed");
       }
-    } catch { setAddUserMsg("Server unreachable — make sure both servers are running (npm start)."); }
+    } catch { setAddUserMsg("Can't reach BYB! right now. Check your connection and try again."); }
     setAddUserLoading(false);
   };
 
@@ -160,7 +225,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
       } else {
         setAddUserMsg(data.error || "Failed");
       }
-    } catch { setAddUserMsg("Server unreachable — make sure both servers are running (npm start)."); }
+    } catch { setAddUserMsg("Can't reach BYB! right now. Check your connection and try again."); }
   };
 
   const setUserRole = async (targetId, role) => {
@@ -170,12 +235,46 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
         body: JSON.stringify({ targetUserId: targetId, role }),
       });
-      if (res.ok) setUsers((prev) => prev.map((u) => u.id === targetId ? { ...u, role } : u));
-    } catch {}
+      if (res.ok) { setUsers((prev) => prev.map((u) => u.id === targetId ? { ...u, role } : u)); setRoleMsg(""); }
+      else {
+        const data = await res.json().catch(() => ({}));
+        setRoleMsg(data.error || "That change didn't go through. Try again.");
+      }
+    } catch { setRoleMsg("Can\'t reach BYB! right now. Check your connection and try again."); }
   };
 
+  // Currency and time zone belong to the household (F-07). Anything not yet
+  // saved goes first, so the reload that follows does not lose it.
+  const saveHousehold = async () => {
+    const chosen = CURRENCIES.find((c) => c.code === currency);
+    setHouseholdSaving(true);
+    setHouseholdMsg("");
+    try {
+      if (onFlushPending && !(await onFlushPending())) {
+        setHouseholdMsg("Your latest change hasn't saved yet. Try again in a moment.");
+        setHouseholdSaving(false);
+        return;
+      }
+      const res = await fetch("/api/admin/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ currency, locale: chosen?.locale, timeZone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setHouseholdMsg("Saved!");
+        onHouseholdChanged?.();
+      } else {
+        setHouseholdMsg(data.error || "That didn't save. Try again.");
+      }
+    } catch { setHouseholdMsg("Can\'t reach BYB! right now. Check your connection and try again."); }
+    setHouseholdSaving(false);
+  };
+  const householdChanged = currency !== startSettings.currency || timeZone !== startSettings.timeZone;
+  const zones = allTimeZones();
+
   const COLOUR_OPTIONS = ["#7FB069", "#5F8A4F", "#6B9559", "#A0B894", "#9CA3AF", "#C27B3F", "#5B8DB8", "#B87BA0"];
-  const sectionTitle = { fontSize: 11, fontWeight: 700, color: styles.textMuted, textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 10, marginTop: 22, paddingBottom: 4, borderBottom: `1px solid ${styles.border}` };
+  const sectionTitle = { fontSize: 13, fontWeight: 700, color: styles.textMuted, textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 10, marginTop: 22, paddingBottom: 4, borderBottom: `1px solid ${styles.border}` };
   const msgOk = (m) => m.includes("!");
 
   return (
@@ -186,13 +285,15 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
           <div style={{ fontWeight: 700, fontSize: 18 }}>Settings</div>
           <button style={{ ...styles.buttonGhost, padding: "6px 14px", fontSize: 13, display: "inline-flex", alignItems: "center", gap: 5 }} onClick={onClose}><IconClose size={14} /> Close</button>
         </div>
-        <div style={{ fontSize: 10, color: styles.textMuted, marginBottom: 10 }}>Built {new Date(__BUILD_TIME__).toLocaleString()}</div>
+        <div data-testid="app-version" style={{ fontSize: 13, color: styles.textMuted, marginBottom: 10 }}>
+          Version {APP_VERSION}{GIT_COMMIT ? ` (${GIT_COMMIT})` : ""}{BUILD_TIME ? ` · built ${new Date(BUILD_TIME).toLocaleDateString()}` : ""}
+        </div>
 
         {/* About */}
         <div style={sectionTitle}>About BYB!</div>
         <button style={{ ...styles.buttonGhost, width: "100%", textAlign: "left", padding: "12px 14px", borderRadius: 8 }} onClick={onShowWelcome}>
           <span style={{ fontWeight: 600, fontSize: 13 }}>View welcome message & getting started guide</span>
-          <span style={{ display: "block", fontSize: 11, color: styles.textMuted, marginTop: 2 }}>Ban' Yuh Belly — the story behind the app</span>
+          <span style={{ display: "block", fontSize: 13, color: styles.textMuted, marginTop: 2 }}>Ban' Yuh Belly — the story behind the app</span>
         </button>
 
         {/* Profile */}
@@ -201,23 +302,23 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
           <div style={{ ...styles.avatarCircle(user || { colour: "#999", name: "?" }), width: 44, height: 44, fontSize: 18 }}>{user?.name?.[0] || "?"}</div>
           <div>
             <div style={{ fontWeight: 600, fontSize: 14 }}>{user?.name}</div>
-            <div style={{ fontSize: 11, color: styles.textMuted }}>{(user?.role === "owner" || user?.role === "admin") ? "Admin" : "Member"}</div>
+            <div style={{ fontSize: 13, color: styles.textMuted }}>{user?.role === "owner" ? "Owner" : user?.role === "admin" ? "Admin" : "Member"}</div>
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <input style={{ ...styles.input, flex: 1 }} value={nameVal} onChange={(e) => setNameVal(e.target.value)} placeholder="Display name" onKeyDown={(e) => { if (e.key === "Enter") saveName(); }} />
           <button style={{ ...styles.button, whiteSpace: "nowrap" }} onClick={saveName} disabled={nameLoading}>{nameLoading ? "…" : "Save name"}</button>
         </div>
-        {nameMsg && <div style={{ fontSize: 12, color: msgOk(nameMsg) ? "var(--byb-ok)" : "var(--byb-over)", marginTop: 5 }}>{nameMsg}</div>}
+        {nameMsg && <div role="status" style={{ fontSize: 13, color: msgOk(nameMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 }}>{nameMsg}</div>}
 
         {/* Password */}
         <div style={sectionTitle}>Change password</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <input style={styles.input} type="password" placeholder="Current password" value={curPwd} onChange={(e) => setCurPwd(e.target.value)} />
-          <input style={styles.input} type="password" placeholder="New password (min 8 chars)" value={newPwd} onChange={(e) => setNewPwd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") savePwd(); }} />
+          <input style={styles.input} type="password" autoComplete="current-password" aria-label="Current password" placeholder="Current password" value={curPwd} onChange={(e) => setCurPwd(e.target.value)} />
+          <input style={styles.input} type="password" autoComplete="new-password" aria-label="New password" placeholder="New password (at least 8 characters)" value={newPwd} onChange={(e) => setNewPwd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") savePwd(); }} />
           <button style={styles.button} onClick={savePwd} disabled={pwdLoading}>{pwdLoading ? "Saving…" : "Change password"}</button>
         </div>
-        {pwdMsg && <div style={{ fontSize: 12, color: msgOk(pwdMsg) ? "var(--byb-ok)" : "var(--byb-over)", marginTop: 5 }}>{pwdMsg}</div>}
+        {pwdMsg && <div role="status" style={{ fontSize: 13, color: msgOk(pwdMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 }}>{pwdMsg}</div>}
 
         {/* Appearance */}
         <div style={sectionTitle}>Appearance</div>
@@ -225,6 +326,37 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
           <button style={{ ...(dark ? styles.button : styles.buttonGhost), flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }} onClick={() => setTheme("dark")}><IconMoon size={15} /> Dark</button>
           <button style={{ ...(!dark ? styles.button : styles.buttonGhost), flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }} onClick={() => setTheme("light")}><IconSun size={15} /> Light</button>
         </div>
+
+        {/* Household: currency and time zone (owner and admins) */}
+        {isAdmin && (
+          <>
+            <div style={sectionTitle}>Household</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <label style={styles.label} htmlFor="household-currency">Currency</label>
+              <select id="household-currency" data-testid="household-currency" style={styles.input} value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+              </select>
+              <label style={styles.label} htmlFor="household-tz">Time zone</label>
+              {zones.length ? (
+                <select id="household-tz" style={styles.input} value={timeZone} onChange={(e) => setTimeZone(e.target.value)}>
+                  {(zones.includes(timeZone) ? zones : [timeZone, ...zones]).map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
+                </select>
+              ) : (
+                <input id="household-tz" style={styles.input} value={timeZone} onChange={(e) => setTimeZone(e.target.value)} />
+              )}
+              <div style={{ fontSize: 13, color: styles.textMuted }}>
+                Changes how amounts and dates are shown for everyone. Amounts already entered are not converted.
+              </div>
+              <button style={styles.button} onClick={saveHousehold} disabled={householdSaving || !householdChanged}>{householdSaving ? "Saving…" : "Save household settings"}</button>
+            </div>
+            {householdMsg && <div role="status" style={{ fontSize: 13, color: msgOk(householdMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 }}>{householdMsg}</div>}
+            {apiKeyNotice && (
+              <div data-testid="api-key-notice" style={{ fontSize: 13, marginTop: 10, padding: "10px 12px", borderRadius: 8, borderLeft: "4px solid var(--byb-warn)", background: "var(--byb-surface-sunken)", color: styles.text }}>
+                <strong>Suggestion:</strong> your integrations key (<code>BYB_API_KEY</code>) is shorter than the recommended {apiKeyNotice.length} characters. It still works, but a longer one is harder to guess. Change it in your app's settings when convenient, then update anything that uses it, such as n8n.
+              </div>
+            )}
+          </>
+        )}
 
         {/* Admin: user management */}
         {isAdmin && (
@@ -238,14 +370,14 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
                     <div style={{ ...styles.avatarCircle(u), width: 32, height: 32, fontSize: 13 }}>{u.name[0]}</div>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 600, fontSize: 13 }}>{u.name}{u.id === activeUserId ? " (you)" : ""}</div>
-                      <div style={{ fontSize: 11, color: styles.textMuted }}>{isAdminUser ? "Admin" : "Member"}</div>
+                      <div style={{ fontSize: 13, color: styles.textMuted }}>{u.role === "owner" ? "Owner" : isAdminUser ? "Admin" : "Member"}</div>
                     </div>
                     {u.id !== activeUserId && u.role !== "owner" && (
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                        <button style={{ ...styles.buttonGhost, fontSize: 11, padding: "4px 10px", whiteSpace: "nowrap" }} onClick={() => resetUserPassword(u)}>
+                        <button style={{ ...styles.buttonGhost, fontSize: 13, padding: "8px 12px", minHeight: 44, whiteSpace: "nowrap" }} onClick={() => resetUserPassword(u)}>
                           Reset password
                         </button>
-                        <button style={{ ...styles.buttonGhost, fontSize: 11, padding: "4px 10px", whiteSpace: "nowrap" }} onClick={() => setUserRole(u.id, isAdminUser ? "member" : "admin")}>
+                        <button style={{ ...styles.buttonGhost, fontSize: 13, padding: "8px 12px", minHeight: 44, whiteSpace: "nowrap" }} onClick={() => setUserRole(u.id, isAdminUser ? "member" : "admin")}>
                           {isAdminUser ? "Remove admin" : "Make admin"}
                         </button>
                       </div>
@@ -254,6 +386,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
                 );
               })}
             </div>
+            {roleMsg && <div role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)", marginBottom: 10 }}>{roleMsg}</div>}
             <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 10 }}>Add new user</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <input style={styles.input} placeholder="Name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} />
@@ -261,7 +394,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
                 <div style={styles.label}>Colour</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {COLOUR_OPTIONS.map((c) => (
-                    <button key={c} onClick={() => setNewUserColour(c)} style={{ width: 28, height: 28, borderRadius: "50%", background: c, border: `3px solid ${c === newUserColour ? styles.text : "transparent"}`, cursor: "pointer", padding: 0, flexShrink: 0 }} aria-label={`Colour ${c}`} />
+                    <button key={c} onClick={() => setNewUserColour(c)} style={{ width: 40, height: 40, borderRadius: "50%", background: c, border: `3px solid ${c === newUserColour ? styles.text : "transparent"}`, cursor: "pointer", padding: 0, flexShrink: 0 }} aria-label={`Colour ${c}`} aria-pressed={c === newUserColour} />
                   ))}
                 </div>
               </div>
@@ -271,20 +404,21 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
               </select>
               <button style={styles.button} onClick={addUser} disabled={addUserLoading || !newUserName.trim()}>{addUserLoading ? "Adding…" : "Add user"}</button>
             </div>
-            {addUserMsg && <div style={{ fontSize: 12, color: msgOk(addUserMsg) ? "var(--byb-ok)" : "var(--byb-over)", marginTop: 5 }}>{addUserMsg}</div>}
-            {temporaryCredential && (
-              <div style={{ marginTop: 10, padding: 12, borderRadius: 8, background: "var(--byb-surface-sunken)", border: `1px solid ${styles.border}` }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: styles.textMuted, marginBottom: 5 }}>Temporary password for {temporaryCredential.name}</div>
-                <div style={{ fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace", fontSize: 13, overflowWrap: "anywhere", userSelect: "all" }}>{temporaryCredential.password}</div>
-                <div style={{ fontSize: 11, color: styles.textMuted, marginTop: 6 }}>Copy it now. It will not be shown again.</div>
-              </div>
-            )}
+            {addUserMsg && <div role="status" style={{ fontSize: 13, color: msgOk(addUserMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 }}>{addUserMsg}</div>}
+            {temporaryCredential && <TemporaryPassword credential={temporaryCredential} styles={styles} />}
+          </>
+        )}
+
+        {onLogout && (
+          <>
+            <div style={sectionTitle}>Account</div>
+            <button data-testid="settings-sign-out" style={{ ...styles.buttonGhost, width: "100%", padding: "12px 14px", minHeight: 44, fontWeight: 600 }} onClick={onLogout}>Sign out</button>
           </>
         )}
 
         {/* Danger zone */}
-        <div style={{ ...sectionTitle, color: PALETTE.warn, borderColor: PALETTE.warn + "55" }}>Danger zone</div>
-        <div style={{ fontSize: 12, color: styles.textMuted, marginBottom: 10 }}>
+        <div style={{ ...sectionTitle, color: "var(--byb-over-text)", borderColor: "var(--byb-over-soft)" }}>Danger zone</div>
+        <div style={{ fontSize: 13, color: styles.textMuted, marginBottom: 10 }}>
           Reset all envelope and unallocated balances to zero. Transactions and history are not affected.
         </div>
         {/* The confirmation lives in BudgetApp's resetAllBalances, not here.
@@ -325,7 +459,7 @@ export function NameSetupModal({ authToken, activeUserId, onComplete, onSkip, st
       const data = await res.json();
       if (res.ok) { onComplete(trimmed); }
       else { setErr(data.error || "Could not save name."); }
-    } catch { setErr("Server unreachable — make sure both servers are running (npm start)."); }
+    } catch { setErr("Can't reach BYB! right now. Check your connection and try again."); }
     setLoading(false);
   };
 
@@ -334,7 +468,7 @@ export function NameSetupModal({ authToken, activeUserId, onComplete, onSkip, st
       <div className={mobile ? "byb-sheet" : "byb-modal"} style={{ background: styles.surface, borderRadius: mobile ? "16px 16px 0 0" : 16, width: "100%", maxWidth: 420, padding: mobile ? "28px 20px 36px" : 40, boxSizing: "border-box", boxShadow: "0 8px 48px rgba(0,0,0,0.28)" }}>
         <div style={{ textAlign: "center", marginBottom: 24 }}>
           <img src="/logo.png" alt="BYB!" style={{ width: 64, height: 64, borderRadius: "50%", background: "#FFF", objectFit: "contain" }} onError={(e) => { e.target.style.display = "none"; }} />
-          <div style={{ marginTop: 12, fontSize: 22, fontWeight: 800, color: PALETTE.primary }}>Welcome to BYB!</div>
+          <div style={{ marginTop: 12, fontSize: 22, fontWeight: 800, color: "var(--byb-primary-text)" }}>Welcome to BYB!</div>
         </div>
         <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6, color: styles.text }}>What should we call you?</div>
         <div style={{ fontSize: 13, color: styles.textMuted, marginBottom: 16 }}>You can always change this later in Settings.</div>
@@ -346,7 +480,7 @@ export function NameSetupModal({ authToken, activeUserId, onComplete, onSkip, st
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") save(); }}
         />
-        {err && <div style={{ fontSize: 12, color: "#DC2626", marginBottom: 10 }}>{err}</div>}
+        {err && <div role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)", marginBottom: 10 }}>{err}</div>}
         <div style={{ display: "flex", gap: 8 }}>
           <button style={{ ...styles.button, flex: 1, padding: 14, fontSize: 15 }} onClick={save} disabled={loading}>{loading ? "Saving…" : "Set my name"}</button>
           <button style={{ ...styles.buttonGhost }} onClick={onSkip}>Skip</button>

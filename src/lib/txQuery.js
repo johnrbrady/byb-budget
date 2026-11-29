@@ -22,8 +22,8 @@
 //
 // `categoryId`, `type` and `addedBy` take "all" — the value the filter selects
 // already use — or an id; `search` is a case-insensitive substring of the
-// description. Amounts are floats and are summed as-is, matching money.js and
-// the persisted files.
+// description. Amounts are integer cents and are summed as-is, matching
+// money.js and the persisted files.
 
 import { monthKey } from "./utils.js";
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { PALETTE } from "../lib/constants.js";
-import { centsToInput, fmtAUD, parseAUDToCents, todayISO } from "../lib/utils.js";
+import { centsToInput, fmtAUD, parseAUDToCents, todayISO, currencySymbol } from "../lib/utils.js";
+import { fillNeed } from "../lib/money.js";
 import { envelopeTarget } from "../lib/targets.js";
 import { CatForm } from "../components/forms.jsx";
 import { FirstTimeFillWizard } from "../components/FirstTimeFillWizard.jsx";
@@ -43,7 +44,7 @@ function EnvelopeCard({ c, styles, editingCat, dragId, dragOverId, dragHandlers,
             body around it does not, which is why swipe was dead on this tab. */}
         <span
           data-swipe-ignore
-          style={{ color: styles.textMuted, flexShrink: 0, cursor: "grab", userSelect: "none", touchAction: "none", display: "inline-flex", padding: 2 }}
+          style={{ color: styles.textMuted, flexShrink: 0, cursor: "grab", userSelect: "none", touchAction: "none", display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 44, minHeight: 44, margin: "-10px -6px -10px -12px" }}
           onTouchStart={(e) => handleTouchHandlers.start(e, c.id)}
           onTouchEnd={handleTouchHandlers.end}
           aria-label="Drag to reorder"
@@ -52,8 +53,8 @@ function EnvelopeCard({ c, styles, editingCat, dragId, dragOverId, dragHandlers,
         </span>
         <span style={{ width: 10, height: 10, borderRadius: "50%", background: c.colour, flexShrink: 0 }} />
         <span style={{ fontWeight: 600, flex: 1 }}>{c.name}</span>
-        {c.isAccumulating && <span style={{ fontSize: 10, padding: "2px 7px", borderRadius: 99, background: PALETTE.secondary + "55", color: PALETTE.primaryDeep, fontWeight: 700 }}>Saving</span>}
-        {c.protected && <span style={{ fontSize: 10, padding: "2px 7px", borderRadius: 99, background: "#9CA3AF22", color: "#6B7280", fontWeight: 700 }}>Protected</span>}
+        {c.isAccumulating && <span style={{ fontSize: "var(--byb-text-xs)", padding: "2px 8px", borderRadius: 99, background: "var(--byb-surface-sunken)", color: "var(--byb-text)", fontWeight: 700 }}>Saving</span>}
+        {c.protected && <span style={{ fontSize: "var(--byb-text-xs)", padding: "2px 8px", borderRadius: 99, background: "var(--byb-surface-sunken)", color: "var(--byb-text-muted)", fontWeight: 700 }}>Protected</span>}
       </div>
       {/* The card is an envelope, so it says how full it is. The number alone
           told you what was in it but not whether that was a lot or nearly
@@ -81,10 +82,10 @@ function EnvelopeCard({ c, styles, editingCat, dragId, dragOverId, dragHandlers,
         >
           {STATUS_LABEL[status]}
         </span>
-        <span>{base > 0 ? `${Math.round(filled * 100)}% of ${fmtAUD(base)}/mo` : "No monthly amount set"}{c.isAccumulating ? " · accumulating" : ""}</span>
+        <span>{base > 0 ? `${Math.round(filled * 100)}% of ${fmtAUD(base)} a month` : "No monthly amount set"}{c.isAccumulating ? " · builds up" : ""}</span>
       </div>
       {target && (
-        <div data-testid={`env-target-${c.id}`} style={{ background: "var(--byb-surface-sunken)", borderRadius: 6, padding: "8px 10px", marginBottom: 10, fontSize: 11 }}>
+        <div data-testid={`env-target-${c.id}`} style={{ background: "var(--byb-surface-sunken)", borderRadius: 6, padding: "8px 10px", marginBottom: 10, fontSize: 13 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 5 }}>
             <strong>Target {fmtAUD(target.targetAmount)} by {target.targetDate}</strong>
             <strong style={{ color: targetColour, whiteSpace: "nowrap" }}>{targetLabel}</strong>
@@ -100,7 +101,7 @@ function EnvelopeCard({ c, styles, editingCat, dragId, dragOverId, dragHandlers,
       <div style={{ marginTop: "auto", display: "flex", gap: 6 }}>
         <button style={{ ...styles.buttonGhost, fontSize: 12, padding: "6px 12px", flex: 1 }} onClick={(e) => { e.stopPropagation(); onEdit(c); }}>Edit</button>
         {canFill && (
-          <button style={{ ...styles.button, fontSize: 12, padding: "6px 12px", flex: 1 }} onClick={(e) => { e.stopPropagation(); onFill(c.id); }} title={`Fill ${c.name} to target`}>Fill</button>
+          <button style={{ ...styles.button, fontSize: 12, padding: "6px 12px", flex: 1 }} onClick={(e) => { e.stopPropagation(); onFill(c.id); }} title={`Add ${fmtAUD(fillNeed(c))} from Unallocated`}>Fill</button>
         )}
       </div>
     </div>
@@ -199,6 +200,8 @@ export function EnvelopesView({ categories, editingCat, setEditingCat, catFormOp
   const [showWizard, setShowWizard] = useState(false);
   const [addEnvOpen, setAddEnvOpen] = useState(false);
   const [fillAmounts, setFillAmounts] = useState({});
+  // The income is dated, like income added any other way (F-13).
+  const [fillDate, setFillDate] = useState(todayISO);
 
   const getRecurringAmount = (catId) => {
     const rules = (recurring || []).filter((r) => r.categoryId === catId && r.type === "income");
@@ -213,7 +216,8 @@ export function EnvelopesView({ categories, editingCat, setEditingCat, catFormOp
       .map((c) => ({ catId: c.id, amount: parseInput(fillAmounts[c.id] || "0") }))
       .filter((s) => s.amount > 0);
     if (sources.length === 0) { return; }
-    onFillWithIncome(sources);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fillDate)) return;
+    onFillWithIncome(sources, fillDate);
     setFillAmounts({});
     setFillPanelOpen(false);
   };
@@ -226,13 +230,13 @@ export function EnvelopesView({ categories, editingCat, setEditingCat, catFormOp
         <div style={{ fontSize: mobile ? 28 : 34, fontWeight: 800, letterSpacing: -1, color: unallocatedBalance < 0 ? "var(--byb-over)" : "var(--byb-ok)", lineHeight: 1.1 }}>
           <AnimatedCurrency value={unallocatedBalance} />
         </div>
-        <div style={{ fontSize: 12, color: styles.textMuted, marginTop: 4 }}>{fmtAUD(totalBalance)} in envelopes · {fmtAUD(totalBase)}/mo base</div>
+        <div style={{ fontSize: 13, color: styles.textMuted, marginTop: 4 }}>Money not yet in an envelope · {fmtAUD(totalBalance)} in envelopes · {fmtAUD(totalBase)} a month budgeted</div>
       </div>
 
       {/* Two primary action buttons */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 20 }}>
         <button
-          style={{ ...styles.button, padding: mobile ? "18px 12px" : "20px 16px", fontSize: mobile ? 14 : 16, fontWeight: 700, borderRadius: 10, background: (fillPanelOpen || showWizard) ? PALETTE.primaryDeep : PALETTE.primary, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}
+          style={{ ...styles.button, padding: mobile ? "18px 12px" : "20px 16px", fontSize: mobile ? 14 : 16, fontWeight: 700, borderRadius: 10, background: "var(--byb-primary-strong)", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}
           onClick={() => {
             if (isFirstTimeSetup && !fillPanelOpen && !showWizard) {
               setShowWizard(true);
@@ -271,8 +275,12 @@ export function EnvelopesView({ categories, editingCat, setEditingCat, catFormOp
       {fillPanelOpen && !showWizard && (
         <div className="byb-panel" style={{ ...styles.card, marginBottom: 20, borderColor: PALETTE.primary, background: "var(--byb-primary-tint)" }}>
           <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>Fill all envelopes from income</div>
-          <div style={{ fontSize: 12, color: styles.textMuted, marginBottom: 16 }}>
-            Enter amounts from each income source. The combined total fills all envelopes at once.
+          <div style={{ fontSize: 13, color: styles.textMuted, marginBottom: 12 }}>
+            Enter what came in from each income source. Each envelope gets its monthly amount, less anything it still owes from last month. Nothing is taken out of an envelope. What is left over stays in Unallocated.
+          </div>
+          <div style={{ marginBottom: 16, maxWidth: 220 }}>
+            <label style={styles.label} htmlFor="fill-date">Date received</label>
+            <input id="fill-date" data-testid="fill-date" style={styles.input} type="date" required value={fillDate} onChange={(e) => setFillDate(e.target.value)} />
           </div>
           {incomeCats.map((c) => {
             const recurringAmt = getRecurringAmount(c.id);
@@ -285,9 +293,9 @@ export function EnvelopesView({ categories, editingCat, setEditingCat, catFormOp
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
                   {recurringAmt != null && (
                     <div>
-                      <div style={{ fontSize: 10, fontWeight: 600, color: styles.textMuted, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 4 }}>Recurring</div>
+                      <div style={{ fontSize: "var(--byb-text-xs)", fontWeight: 600, color: styles.textMuted, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 4 }}>Recurring</div>
                       <button
-                        style={{ ...styles.buttonGhost, fontSize: 12, padding: "7px 12px", borderColor: PALETTE.primary, color: PALETTE.primaryDeep }}
+                        style={{ ...styles.buttonGhost, fontSize: 12, padding: "7px 12px", borderColor: PALETTE.primary, color: "var(--byb-text)" }}
                         onClick={() => setFillAmounts((prev) => ({ ...prev, [c.id]: centsToInput(recurringAmt) }))}
                       >
                         Stay Consistent ({fmtAUD(recurringAmt)})
@@ -295,8 +303,8 @@ export function EnvelopesView({ categories, editingCat, setEditingCat, catFormOp
                     </div>
                   )}
                   <div style={{ flex: 1, minWidth: 140 }}>
-                    <div style={{ fontSize: 10, fontWeight: 600, color: styles.textMuted, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 4 }}>
-                      {recurringAmt != null ? "Custom amount" : "Amount received ($)"}
+                    <div style={{ fontSize: "var(--byb-text-xs)", fontWeight: 600, color: styles.textMuted, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 4 }}>
+                      {recurringAmt != null ? "Custom amount" : `Amount received (${currencySymbol()})`}
                     </div>
                     <input
                       style={styles.input}
@@ -389,8 +397,8 @@ export function EnvelopesView({ categories, editingCat, setEditingCat, catFormOp
           onClose={() => setQuickCat(null)}
           actions={[
             ...((quickCat.baseAmount || 0) > 0 && onFillSingleEnvelope ? [{
-              label: "Fill to target",
-              sub: `Top up to ${fmtAUD(quickCat.baseAmount || 0)} from Unallocated`,
+              label: "Fill this envelope",
+              sub: `Adds ${fmtAUD(fillNeed(quickCat))} from Unallocated`,
               icon: IconZap,
               onSelect: () => onFillSingleEnvelope(quickCat.id),
             }] : []),

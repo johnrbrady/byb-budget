@@ -83,7 +83,7 @@ test("an initial load failure cannot expose editable defaults that may overwrite
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load budget");
   expect(screen.queryByRole("button", { name: "Save first edit" })).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Retry loading" }));
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByTestId("draft-description")).toHaveTextContent("server recovered");
   expect(fetch).toHaveBeenCalledTimes(2);
 });
@@ -119,7 +119,7 @@ test("a 409 keeps the newest in-flight local edit visible until explicit discard
   expect(fetch).toHaveBeenCalledTimes(2); // initial GET + one rejected POST; no silent reload or retry
 
   fireEvent.click(screen.getByRole("button", {
-    name: "Discard my unsaved changes and reload latest",
+    name: "Discard mine, load latest",
   }));
 
   await waitFor(() => {

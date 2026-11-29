@@ -28,10 +28,11 @@ way that is not obvious:
 
 - A user who exists in `budget.json` but has no entry in `passwords.json` fails
   closed with “Account setup required”. The only exception is an untouched
-  installation containing one owner and no password hashes. On an established
-  household, restore the matching password file or an admin must issue a new
-  temporary password for each affected non-owner; the owner cannot be reset by
-  another account.
+  installation containing one owner and no password hashes, which shows the
+  first-run setup screen. On an established household, restore the matching
+  password file or an admin must issue a new temporary password for each
+  affected non-owner. The owner cannot be reset by another account; recover the
+  owner with `reset-owner.js` (see **Owner recovery** below).
 - A user who has an entry in `passwords.json` but is missing from the restored
   `budget.json` cannot log in at all — login checks the user list in
   `budget.json` before it ever looks at the password file.
@@ -384,6 +385,38 @@ the run goes green again.
 | 1 | configuration error — bad arguments, no such backup or container |
 | 2 | the backup failed validation; **nothing was touched** |
 | 3 | the restore was attempted and could not be verified |
+
+---
+
+## Owner recovery
+
+If the owner's password is lost, or `passwords.json` is lost or restored
+without the owner's entry, nobody in the app can fix it: an admin is not
+allowed to reset the owner. Recover from the container shell instead. On
+TrueNAS use **Apps → the household's BYB! app → Shell**, or from the NAS shell:
+
+```sh
+docker ps --filter name=byb                    # find the household's container
+docker exec -it <container-name> node reset-owner.js
+```
+
+It:
+
+1. finds the owner in `budget.json`;
+2. replaces only the owner's entry in `passwords.json` with a temporary
+   password, marked must-change;
+3. removes the owner's sessions from `sessions.json` (everyone else stays
+   signed in);
+4. prints the temporary password, for example `k7mq-x4rt-9bnw`.
+
+Sign in as the owner with it within 7 days. BYB! asks for a new password before
+anything else. Dashes and capital letters do not matter when typing it.
+
+Safe to run while the app is running, and safe to run as root: the rewritten
+files keep the owner and group they had, so the server (user 568) can still
+read them. Take a backup first if `passwords.json` holds anything you are not
+sure about; the script changes only the owner's entry, but it does rewrite the
+file.
 
 ---
 

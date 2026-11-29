@@ -27,6 +27,9 @@ export function envelopeStatus(balance, base) {
 // Token lookups, so a status never resolves to a literal colour in a component.
 export const statusColour = (status) => `var(--byb-${status})`;
 export const statusSoft = (status) => `var(--byb-${status}-soft)`;
+// The same status for text under 18px, where the colours above fall short of
+// 4.5:1 on a light page (F-31).
+export const statusTextColour = (status) => `var(--byb-${status}-text)`;
 
 // How full to draw the meter. Clamped: an envelope holding more than its base
 // is full, not overflowing off the end of the bar.

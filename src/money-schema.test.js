@@ -82,6 +82,15 @@ test("interactive input is strict while imports explicitly report rounding", () 
   expect(parseImportedAUDToCents("1.005")).toEqual({ cents: 101, rounded: true });
 });
 
+test("reconcile fromUnallocated and unallocatedBefore are money fields and convert both ways", () => {
+  const input = { ...legacy(), reconcileLog: [{ pooled: 1, returned: 0, fromUnallocated: 2.5, unallocatedBefore: -3.25, movements: [] }] };
+  const cents = toCentsDocument(input);
+  expect(cents.reconcileLog[0]).toMatchObject({ fromUnallocated: 250, unallocatedBefore: -325 });
+  expect(inspectMoneyDocument(cents).unexpectedNumericPaths).toEqual([]);
+  expect(toDollarsDocument(cents).reconcileLog[0]).toMatchObject({ fromUnallocated: 2.5, unallocatedBefore: -3.25 });
+  expect(() => assertCentsDocument({ moneyScale: 100, reconcileLog: [{ fromUnallocated: 1.5 }] })).toThrow("fromUnallocated");
+});
+
 test("external reconcile payloads remain dollar-valued including movements", () => {
   expect(reconcileEntryToDollars({ pooled: 1234, returned: 56, toppedUp: 2, movements: [{ before: -100, amount: 50, after: -50 }] })).toEqual({
     pooled: 12.34,

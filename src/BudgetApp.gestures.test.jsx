@@ -359,7 +359,7 @@ describe("Swipe between tabs", () => {
       const card = document.querySelector("[data-env-id='c-a']");
       fireEvent.touchStart(card, { touches: [{ clientX: 300, clientY: 400 }] });
       act(() => { jest.advanceTimersByTime(600); });
-      expect(screen.getByText("Fill to target")).toBeInTheDocument();
+      expect(screen.getByText("Fill this envelope")).toBeInTheDocument();
     } finally {
       jest.useRealTimers();
     }
@@ -618,6 +618,16 @@ describe("Swipe inside an envelope drill-down", () => {
     expect(back).toBeInTheDocument();
     fireEvent.click(back);
     await waitFor(() => expect(screen.getByTestId("tx-scope")).not.toHaveTextContent("All months"));
+  });
+
+  test("the envelope header names the envelope and shows what is left in it", async () => {
+    withHistory();
+    await settle();
+    drillIntoAlpha();
+
+    expect(screen.getByTestId("tx-envelope-name")).toHaveTextContent("Alpha");
+    // Same figure the Home row shows, so nobody has to go back to remember it.
+    expect(screen.getByTestId("tx-envelope-balance")).toHaveTextContent("$200.00");
   });
 });
 

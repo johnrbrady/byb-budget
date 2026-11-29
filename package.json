@@ -1,7 +1,7 @@
 {
   "name": "budget-app",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "engines": {
     "node": ">=22 <25"
@@ -18,12 +18,9 @@
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "dotenv": "^17.4.2",
-    "exceljs": "^4.4.0",
     "express": "^4.19.2",
     "express-rate-limit": "^8.3.2",
-    "helmet": "^8.1.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "helmet": "^8.1.0"
   },
   "devDependencies": {
     "@babel/preset-env": "^7.24.0",
@@ -33,9 +30,12 @@
     "@vitejs/plugin-react": "^4.3.0",
     "babel-jest": "^29.7.0",
     "concurrently": "^8.2.2",
+    "exceljs": "^4.4.0",
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
     "js-yaml": "^4.3.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "vite": "^6.4.2"
   },
   "overrides": {

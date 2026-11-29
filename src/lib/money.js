@@ -132,6 +132,14 @@ export function applyTxEffect(ledger, tx, factor) {
     unallocatedBalance += factor * tx.amount;
     for (const alloc of tx.allocations || []) {
       moneyInteger(alloc.amount, "allocation amount");
+      // An allocation to an envelope that no longer exists is skipped whole,
+      // including its share of unallocated. When the envelope was deleted its
+      // balance already went to unallocated (removeEnvelope); taking the
+      // allocation out of unallocated again here, with nowhere to put it back,
+      // is how deleting an income used to shrink the household total by less
+      // than the income (F-12). deleteCat now strips these allocations too;
+      // this protects files saved before it did.
+      if (!categories.some((c) => c.id === alloc.catId)) continue;
       categories = adjust(categories, alloc.catId, factor * alloc.amount);
       unallocatedBalance -= factor * alloc.amount;
     }
@@ -218,7 +226,7 @@ export function saveTransactionEffect(ledger, previousTx, form) {
  * What filling one envelope to its target would cost.
  *
  * A saving ("accumulating") envelope takes another whole base amount each time;
- * every other envelope is topped up to its base. `shortfall` is how much of the
+ * every other envelope gets its base minus what it owes (see fillNeed). `shortfall` is how much of the
  * top-up is not covered by unallocated — positive means the fill would push
  * unallocated below zero, which the caller must warn about first.
  */
@@ -226,8 +234,59 @@ export function envelopeFillPlan({ categories, unallocatedBalance }, catId) {
   validateLedger({ categories, unallocatedBalance });
   const cat = categories.find((c) => c.id === catId) || null;
   const base = cat ? moneyInteger(cat.baseAmount || 0, "baseAmount") : 0;
-  const amount = !cat || base <= 0 ? 0 : cat.isAccumulating ? base : Math.max(0, base - balanceOf(cat));
+  const amount = fillNeed(cat);
   return { cat, base, amount, shortfall: amount - unallocatedBalance };
+}
+
+/**
+ * What a fill adds to one envelope (John's rule, 2026-11-21).
+ *
+ * A fill adds the month's amount minus whatever the envelope still owes from
+ * last month. Groceries at -$20 with a $350 base gets $350 and lands on $330:
+ * the overspend is carried, not wiped by fresh money. An envelope already
+ * holding money is topped up to its base, never past it, and never reduced.
+ * A saving envelope takes another whole base amount each time.
+ *
+ * Expressed as one number: base minus the positive part of the balance.
+ */
+export function fillNeed(cat) {
+  const base = moneyInteger(cat?.baseAmount || 0, "baseAmount");
+  if (!cat || base <= 0) return 0;
+  if (cat.isAccumulating) return base;
+  return Math.max(0, base - Math.max(0, balanceOf(cat)));
+}
+
+/**
+ * Fill every budgeted envelope from unallocated.
+ *
+ * A fill never takes money out of another envelope: moving surplus between
+ * envelopes is what reconcile does at the end of the month. So the only source
+ * is unallocated (which already includes any income logged in the same step).
+ * If unallocated cannot cover every fill, `shortfall` says by how much it will
+ * go below zero, and the caller must say so and ask first.
+ *
+ * Returns the new ledger and `moves` ({ fromId: "unallocated", toId, amount }),
+ * which the caller records as fill transfers so an envelope's history explains
+ * its balance. The household total is unchanged.
+ */
+export function fillAllPlan({ categories, unallocatedBalance }) {
+  validateLedger({ categories, unallocatedBalance });
+  let next = categories;
+  const moves = [];
+  for (const c of categories) {
+    if (c.type !== "expense") continue;
+    const amount = fillNeed(c);
+    if (amount <= 0) continue;
+    next = adjust(next, c.id, amount);
+    moves.push({ fromId: "unallocated", toId: c.id, amount });
+  }
+  const totalNeeded = moves.reduce((s, m) => s + m.amount, 0);
+  return {
+    ledger: validateLedger({ categories: next, unallocatedBalance: unallocatedBalance - totalNeeded }),
+    moves,
+    totalNeeded,
+    shortfall: Math.max(0, totalNeeded - Math.max(0, unallocatedBalance)),
+  };
 }
 
 /** Move `amount` out of unallocated and into one envelope. */
@@ -334,13 +393,46 @@ export function reconcileLedger({ categories, unallocatedBalance }) {
     next = next.map((x) => (x.id === c.id ? { ...x, envelopeBalance: after } : x));
   }
 
+  // Step 3 (John's rule, 2026-11-21): if the pool ran out and envelopes are
+  // still in the red, unallocated covers them, most overdrawn first, for as
+  // long as it is positive. Unallocated is never taken below zero here; any red
+  // still left carries into next month, and the next fill lands that envelope
+  // on its base minus what it owes (fillNeed). The pool only runs out when
+  // something is still red, so `returned` is zero whenever this step does work.
+  //
+  // One movement per envelope: an envelope covered partly by the pool and
+  // partly by unallocated has its movement extended, so the log still reads as
+  // one before → after for each envelope.
+  let available = Math.max(0, unallocatedBalance);
+  let fromUnallocated = 0;
+  for (const c of inDeficit) {
+    if (available <= 0) break;
+    const current = next.find((x) => x.id === c.id);
+    const before = balanceOf(current);
+    if (before >= 0) continue;
+    const use = Math.min(-before, available);
+    available -= use;
+    fromUnallocated += use;
+    const after = before + use;
+    const existing = movements.find((m) => m.catId === c.id);
+    if (existing) {
+      existing.amount += use;
+      existing.after = after;
+    } else {
+      toppedUp++;
+      movements.push({ catId: c.id, before, amount: use, after });
+    }
+    next = next.map((x) => (x.id === c.id ? { ...x, envelopeBalance: after } : x));
+  }
+
   const returned = pool;
   return {
-    ledger: validateLedger({ categories: next, unallocatedBalance: unallocatedBalance + returned }),
+    ledger: validateLedger({ categories: next, unallocatedBalance: unallocatedBalance + returned - fromUnallocated }),
     movements,
     pooled,
     toppedUp,
     returned,
+    fromUnallocated,
   };
 }
 

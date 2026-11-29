@@ -32,6 +32,7 @@ npm run money:dry-run -- /path/to/budget.json  # inspect legacy data without cha
 ```
 Budget App/
 ├── server.js                  ← Express API: auth, data, integrations
+├── reset-owner.js             ← owner password recovery (run in the container)
 ├── index.html                 ← Vite entry point
 ├── vite.config.js             ← dev server + /api proxy
 ├── Dockerfile                 ← production image (build + serve)
@@ -95,13 +96,21 @@ All data lives in `data/` next to `server.js` (or `BYB_DATA_DIR`):
 
 - `budget.json` — transactions, categories, recurring rules, users, assets,
   transfers, reconcile log, and a `dataVersion` counter used to detect
-  concurrent edits. Money is stored as integer cents and marked with
-  `moneyScale: 100`; display, XLSX, webhooks and integration responses remain
-  ordinary AUD dollars.
-- `passwords.json` — bcrypt hashes. Only a brand-new installation with one
-  owner and no hashes can set its first password at sign-in. Admin-created
-  accounts receive a generated temporary password.
-- `sessions.json` — bearer tokens with expiry (default 72 h).
+  concurrent edits. Money is stored as integer hundredths and marked with
+  `moneyScale: 100`; display, XLSX, webhooks and integration responses use
+  the household currency's ordinary unit. An optional `settings` object holds
+  the household's `currency`, `locale` and `timeZone` (defaults `AUD`,
+  `en-AU`, `Australia/Melbourne`); only the owner or an admin can change it.
+- `passwords.json` — bcrypt hashes. A temporary password (from an admin, or
+  from `reset-owner.js`) is stored as `{ hash, mustChange, issuedAt }` until
+  its user replaces it.
+- `sessions.json` — a SHA-256 of each sign-in token with its expiry (default
+  30 days, extended while in use). The tokens themselves are never stored.
+
+Every save is checked field by field before it is written (`validateBudgetData`
+in `server.js`), at least as strictly as the checks the server runs at
+startup, so a save cannot write a file the next restart objects to. A save may
+be up to 20 MB (about 50,000 transactions); larger saves get a clear 413.
 
 Back up the `data/` directory and you have everything. On TrueNAS that is done
 by `byb-backup.sh`, which backs up every household's `budget.json` and
@@ -116,9 +125,14 @@ old data can silently overwrite the restore. BACKUP.md explains why.
 On first start with a legacy dollar-valued `budget.json`, the server validates
 every recognised money path, writes a same-directory temporary file, flushes
 it, and atomically replaces the original. It leaves the exact original as
-`budget.pre-cents-<hash>.json`. Already-migrated files are validated and left
-unchanged, so restarts never convert twice. Unknown numeric fields or unknown
-money scales stop startup rather than being guessed.
+`budget.pre-cents-<hash>.json`. Unknown numeric fields or unknown money scales
+stop that migration rather than being guessed.
+
+Already-migrated files are checked and left unchanged, so restarts never
+convert twice. A problem found in a file that is already in cents is logged as
+`WARNING:` and the server starts anyway: refusing to start would only take the
+household's app away while the file is fixed. `migrate-money.js --dry-run`
+prints the same warnings and exits with code 2 when there are any.
 
 ```bash
 node migrate-money.js --dry-run /path/to/budget.json
@@ -135,13 +149,34 @@ stale write take the normal conflict path.
 
 ## Authentication
 
-Pick a user on the login page and enter a password. On a brand-new installation,
-the sole preconfigured owner creates the first password (minimum 8 characters).
-After that, missing credentials fail closed: admins add users or reset existing
+A brand-new installation opens on a first-run screen: the owner chooses a name,
+a password (8 characters to 72 bytes), the currency and the time zone. After
+that, missing credentials fail closed: admins add users or reset existing
 non-owner accounts from Settings and pass along the generated temporary
-password. Users can then change their own password; doing so signs out their
-other active sessions. Admins can also change non-owner roles from Settings
+password (three groups of four, such as `k7mq-x4rt-9bnw`; dashes and capitals
+do not matter when typing it). A temporary password must be replaced at the
+first sign-in and expires unused after 7 days. Changing a password signs out
+the user's other sessions. Admins can also change non-owner roles from Settings
 (avatar button, top right).
+
+Sign-ins last 30 days and are extended while the app is used. Wrong passwords
+are limited per network address (15 failures in 15 minutes) and per account (5
+in a row, then a wait of 30 seconds that doubles with each further miss). Behind
+a reverse proxy, set `BYB_TRUST_PROXY` (see `.env.example`).
+
+### Owner locked out
+
+Nobody in the app can reset the owner, so recovery is from the container
+shell. On TrueNAS: **Apps → the BYB! app → Shell**, or from the NAS shell:
+
+```bash
+docker exec -it <container-name> node reset-owner.js
+```
+
+It prints a temporary password for the owner, signs the owner out everywhere,
+and leaves every other account alone. Sign in with it within 7 days; BYB! asks
+for a new password straight away. Running it as root is safe: the files keep
+their owner, so the server can still read them.
 
 ## Integrations (n8n)
 
@@ -152,12 +187,19 @@ GET /api/integrations/summary
 x-api-key: <your key>
 ```
 
-returns unallocated balance, per-envelope balances, month-to-date income and
-expenses, low envelopes, upcoming bills (7 days), net worth, and the last
-reconcile — ready for a daily-briefing workflow in n8n (HTTP Request node).
+returns the household `currency`, unallocated balance, per-envelope balances,
+month-to-date income and expenses, low envelopes, upcoming bills (7 days), net
+worth, and the last reconcile — ready for a daily-briefing workflow in n8n
+(HTTP Request node). At least 24 characters is recommended: a shorter key still
+works, but the server warns at startup and the owner sees a reminder in
+Settings. Wrong keys count against the login limit.
 
-Optionally set `BYB_WEBHOOK_URL` to receive a POST whenever someone presses
-Reconcile.
+Optionally set `BYB_WEBHOOK_URL` to receive a POST whenever a reconcile is
+saved: `{ event: "reconcile", entry, currency, at }`, built from the saved
+reconcile entry rather than from anything a browser sends.
+
+`GET /api/health` returns `{ ok: true, version }` and nothing about the
+household, so monitoring can tell which release each install runs.
 
 ## Deployment (TrueNAS SCALE)
 
@@ -167,6 +209,13 @@ docker compose up -d --build
 
 - The compose file maps `./data` into the container — point it at a dataset
   (e.g. `/mnt/tank/apps/byb`) so budget data survives image rebuilds.
+- It runs as user 568 (the TrueNAS apps user), read-only apart from `/data`,
+  with no Linux capabilities. Give the data folder to that user before the
+  first start: `sudo chown -R 568:568 ./data`. The image itself has no
+  `USER` line, so an existing root install keeps working until you switch.
+- The image has a `HEALTHCHECK` on `/api/health`.
+- Releases are tagged from `version` in `package.json`. Bump it for every
+  release: CI refuses to publish a version that already exists.
 - The app serves on port 3001 (HTTP). Put Tailscale or a reverse proxy in
   front for HTTPS; the server's security headers already assume this.
 - Set `BYB_API_KEY` / `BYB_WEBHOOK_URL` in the compose environment to enable

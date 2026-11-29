@@ -17,6 +17,14 @@
   --byb-primary-tint: #EDF3E8;      /* active nav ground, opened panels */
   --byb-primary-ring: rgba(127, 176, 105, 0.25);
 
+  /* Accessible pairs (F-31, 2026-11-21). The sage stays the identity, but
+     white text on it is 2.5:1, so filled buttons use a deeper green that
+     carries white text at 5.1:1. Green used as TEXT under 18px uses
+     --byb-primary-text (5.7:1 on white). John chose the deeper button. */
+  --byb-primary-strong: #4F7942;
+  --byb-on-primary: #FFFFFF;
+  --byb-primary-text: #4A7040;
+
   /* ── Semantic status ─────────────────────────────────────────────────────
      The household's own colours, restored 2026-08-16 at the stakeholder's
      request. An earlier pass moved on-track to a teal (#257A59) so every
@@ -36,6 +44,13 @@
   --byb-low-soft: #FAEEDA;
   --byb-over: #DC2626;
   --byb-over-soft: #FBE5E3;
+
+  /* The same three statuses for small text (under 18px), each at least 4.5:1
+     on every light surface. The large balance figures keep the colours above;
+     this note's "revisit if status colour is used on small text" is this. */
+  --byb-ok-text: #4A7040;
+  --byb-low-text: #8F5424;
+  --byb-over-text: #C21F1F;
 
   /* Reserved for destructive controls, not for envelope health. */
   --byb-warn: #C27B3F;
@@ -84,8 +99,10 @@
 
   /* ── Type ────────────────────────────────────────────────────────────────*/
   --byb-font: 'Inter', 'Segoe UI', system-ui, sans-serif;
-  --byb-text-2xs: 10px;
-  --byb-text-xs: 11px;
+  /* Raised 2026-11-21 (F-33): 10–11px text was the norm for hints, tags and
+     tab labels, too small on a phone. Nothing in the app is now under 12px. */
+  --byb-text-2xs: 12px;
+  --byb-text-xs: 12px;
   --byb-text-sm: 12px;
   --byb-text-md: 13px;
   --byb-text-lg: 14px;
@@ -157,6 +174,12 @@
   --byb-over-soft: #38201E;
 
   --byb-primary-tint: #23301F;
+  --byb-primary-strong: #4F7942;
+  --byb-on-primary: #FFFFFF;
+  --byb-primary-text: #9FC98D;
+  --byb-ok-text: #9FC98D;
+  --byb-low-text: #E0A63C;
+  --byb-over-text: #F2766B;
 
   /* A real ramp rather than one flat near-black: the page recedes, cards sit
      above it, wells sink below. Shadows barely read on dark, so most of the
@@ -539,7 +562,7 @@ button:focus-visible {
 
 @media (max-width: 760px) {
   .byb-save-conflict {
-    bottom: calc(var(--byb-mobile-nav-height, 72px) + var(--byb-space-3));
+    bottom: calc(var(--byb-bottom-nav-h, 64px) + var(--byb-space-3));
     align-items: stretch;
     flex-direction: column;
   }

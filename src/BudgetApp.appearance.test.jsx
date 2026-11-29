@@ -109,7 +109,7 @@ describe.each([
     const card = document.querySelector("[data-env-id='c-ok']");
     expect(card).toHaveTextContent("$200.00");
     expect(card).toHaveTextContent("/ $400.00");
-    expect(card).toHaveTextContent("50% of $400.00/mo");
+    expect(card).toHaveTextContent("50% of $400.00 a month");
   });
 
   test("the meter is described for a screen reader", async () => {
@@ -227,7 +227,7 @@ describe.each([
     fireEvent.click(screen.getByTestId("nav-recurring"));
 
     expect(screen.getByTestId("empty-state")).toHaveTextContent("No recurring rules yet.");
-    expect(screen.getByTestId("empty-state")).toHaveTextContent(/posts them on their due date/);
+    expect(screen.getByTestId("empty-state")).toHaveTextContent(/one tap posts it/);
   });
 
   // BudgetApp always injects Household Incidentals and Savings, so an envelope

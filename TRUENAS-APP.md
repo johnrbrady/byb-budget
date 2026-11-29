@@ -2,7 +2,20 @@
 
 BYB! Budget now includes a contribution-ready TrueNAS 25.10 community app at
 `truenas-app/ix-dev/community/byb-budget` and publishes a versioned container
-image (`ghcr.io/johnrbrady/byb-budget:1.0.0`).
+image (`ghcr.io/johnrbrady/byb-budget:<version>`, from `package.json`).
+
+From 1.0.1 every release has its own version tag and CI refuses to republish
+one. When the upstream catalog listing is bumped, pin the new version's tag and
+digest, and add these to its questions when it is next revised:
+
+- `BYB_TRUST_PROXY` — number of reverse proxies in front (default 0).
+- `BYB_SESSION_TTL_HOURS` — the image default is now 720 (30 days, sliding).
+  The in-repo test values still set 72; the catalog value overrides the image.
+- `BYB_API_KEY`, if set: at least 24 characters is recommended. A shorter key
+  still works; the owner is reminded in Settings.
+
+The owner-recovery script `reset-owner.js` is in the image; from the app's
+**Shell** run `node reset-owner.js` (see BACKUP.md).
 
 ## Why this is not installed automatically
 

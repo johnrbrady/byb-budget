@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { PALETTE } from "../lib/constants.js";
-import { centsToInput, fmtAUD, monthKey, parseAUDToCents, todayISO, formatMonth } from "../lib/utils.js";
+import { centsToInput, fmtAUD, monthKey, parseAUDToCents, todayISO, formatMonth, currencySymbol } from "../lib/utils.js";
+import { askConfirm } from "../components/ConfirmDialog.jsx";
 import { filterTransactions, totals, groupByMonth, normaliseRange } from "../lib/txQuery.js";
 import { PieChart } from "../components/PieChart.jsx";
 import { CategorySpendingTrends } from "../components/CategorySpendingTrends.jsx";
@@ -12,8 +13,10 @@ import { budgetHistoryCategories, budgetHistoryRows } from "../lib/budgetHistory
 function UnallocatedEditor({ unallocatedBalance, onSetUnallocated, styles }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState("");
+  const [problem, setProblem] = useState("");
   const commit = () => {
-    try { onSetUnallocated(parseAUDToCents(val, { allowNegative: true })); setEditing(false); } catch {}
+    try { onSetUnallocated(parseAUDToCents(val, { allowNegative: true })); setEditing(false); setProblem(""); }
+    catch (err) { setProblem(/no cents/.test(err.message) ? err.message : "Enter an amount like 12.50"); }
   };
   if (!editing) {
     return (
@@ -28,7 +31,8 @@ function UnallocatedEditor({ unallocatedBalance, onSetUnallocated, styles }) {
         onChange={(e) => setVal(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }} />
       <button style={styles.button} onClick={commit}>Set</button>
-      <button style={styles.buttonGhost} onClick={() => setEditing(false)}>Cancel</button>
+      <button style={styles.buttonGhost} onClick={() => { setEditing(false); setProblem(""); }}>Cancel</button>
+      {problem && <span role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)" }}>{problem}</span>}
     </div>
   );
 }
@@ -40,7 +44,7 @@ function UnallocatedEditor({ unallocatedBalance, onSetUnallocated, styles }) {
 // gets no expander, because there is genuinely nothing behind it. A run that
 // does carry movements expands to say which envelopes surrendered surplus,
 // which were topped up and by how much, and what went back to unallocated.
-function ReconcileEntry({ entry, categoriesById, usersById, styles }) {
+function ReconcileEntry({ entry, categoriesById, usersById, styles, canUndo, onUndo }) {
   const [open, setOpen] = useState(false);
   const movements = Array.isArray(entry.movements) ? entry.movements : [];
   const expandable = movements.length > 0;
@@ -66,25 +70,34 @@ function ReconcileEntry({ entry, categoriesById, usersById, styles }) {
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span style={{ fontWeight: 600, fontSize: 13 }}>
-          {expandable && <span style={{ color: styles.textMuted, marginRight: 6, fontSize: 11 }}>{open ? "▾" : "▸"}</span>}
+          {expandable && <span style={{ color: styles.textMuted, marginRight: 6, fontSize: "var(--byb-text-xs)" }}>{open ? "▾" : "▸"}</span>}
           {entry.date}
           <span style={{ fontWeight: 400, color: styles.textMuted, marginLeft: 8, fontSize: 12 }}>
             by {usersById?.[entry.userId]?.name || "Unknown"}
           </span>
         </span>
         <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 13 }}>
-          <span style={{ color: "var(--byb-ok)", fontWeight: 700 }}>{fmtAUD(entry.pooled)}</span> redistributed
+          <span style={{ color: "var(--byb-ok-text)", fontWeight: 700 }}>{fmtAUD(entry.pooled)}</span> redistributed
         </span>
       </div>
-      <div style={{ fontSize: 12, color: styles.textMuted, marginTop: 3 }}>
-        {entry.toppedUp} envelope{entry.toppedUp === 1 ? "" : "s"} topped up · {fmtAUD(entry.returned)} returned to Unallocated
+      <div style={{ fontSize: 13, color: styles.textMuted, marginTop: 3 }}>
+        {entry.toppedUp} envelope{entry.toppedUp === 1 ? "" : "s"} topped up
+        {entry.fromUnallocated > 0 ? ` · ${fmtAUD(entry.fromUnallocated)} from Unallocated` : ""}
+        {` · ${fmtAUD(entry.returned)} returned to Unallocated`}
+        {entry.undoneAt ? " · undone" : ""}
       </div>
     </>
   );
+  // Undo sits outside the expand button (a button cannot hold another).
+  const undoRow = canUndo ? (
+    <div style={{ padding: styles.isMobile ? "0 14px 12px" : "0 20px 14px" }}>
+      <button style={{ ...styles.buttonGhost, minHeight: 44 }} onClick={() => onUndo(entry.id)} data-testid={`reconcile-undo-${entry.id}`}>Undo this reconcile</button>
+    </div>
+  ) : null;
 
   const pad = styles.isMobile ? "10px 14px" : "12px 20px";
   if (!expandable) {
-    return <div style={{ padding: pad, borderBottom: `1px solid ${styles.border}` }} data-testid={`reconcile-entry-${entry.id}`}>{summary}</div>;
+    return <div style={{ borderBottom: `1px solid ${styles.border}` }} data-testid={`reconcile-entry-${entry.id}`}><div style={{ padding: pad }}>{summary}</div>{undoRow}</div>;
   }
   return (
     <div style={{ borderBottom: `1px solid ${styles.border}` }} data-testid={`reconcile-entry-${entry.id}`}>
@@ -112,10 +125,11 @@ function ReconcileEntry({ entry, categoriesById, usersById, styles }) {
           )}
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 12, paddingTop: 8, borderTop: `1px solid ${styles.border}`, fontSize: 13 }}>
             <span style={{ color: styles.textMuted }}>Returned to Unallocated</span>
-            <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700, color: "var(--byb-ok)" }}>{fmtAUD(entry.returned)}</span>
+            <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700, color: "var(--byb-ok-text)" }}>{fmtAUD(entry.returned)}</span>
           </div>
         </div>
       )}
+      {undoRow}
     </div>
   );
 }
@@ -166,7 +180,7 @@ function AdjustmentEntry({ entry, categoriesById, usersById, styles }) {
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span style={{ fontWeight: 600, fontSize: 13 }}>
-          {expandable && <span style={{ color: styles.textMuted, marginRight: 6, fontSize: 11 }}>{open ? "▾" : "▸"}</span>}
+          {expandable && <span style={{ color: styles.textMuted, marginRight: 6, fontSize: "var(--byb-text-xs)" }}>{open ? "▾" : "▸"}</span>}
           {entry.date}
           <span style={{ fontWeight: 400, color: styles.textMuted, marginLeft: 8, fontSize: 12 }}>
             by {usersById?.[entry.userId]?.name || "Unknown"}
@@ -220,7 +234,7 @@ function AdjustmentEntry({ entry, categoriesById, usersById, styles }) {
   );
 }
 
-export function ReportsView({ transactions, categories, categoriesById, usersById, reportRange, setReportRange, handleExport, assets, onSaveAsset, onDeleteAsset, transfers, reconcileLog, adjustments, budgetHistory, unallocatedBalance, onSetUnallocated, onImportJSON, onImportTransactions, onNavigateToCategory, activeMonth, activeUserId, styles }) {
+export function ReportsView({ transactions, categories, categoriesById, usersById, reportRange, setReportRange, handleExport, assets, onSaveAsset, onDeleteAsset, transfers, reconcileLog, canUndoReconcile, onUndoReconcile, adjustments, budgetHistory, unallocatedBalance, onSetUnallocated, onImportJSON, onImportTransactions, onNavigateToCategory, activeMonth, activeUserId, styles }) {
   const [assetForm, setAssetForm] = useState(null); // null=closed, {}=new, {id,...}=editing
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
@@ -251,8 +265,7 @@ Rules:
 - description should be plain text with no special characters or apostrophes
 - Choose the best categoryId from this list:
 ${expenseCatList.map((c) => `  "${c.id}": ${c.name}`).join("\n")}
-  "c-salary": Salary (for income)
-  "c-other-in": Other Income (for income)
+${categories.filter((c) => c.type === "income").map((c) => `  "${c.id}": ${c.name} (for income)`).join("\n")}
 
 My transactions and bank statement:
 [PASTE YOUR BANK STATEMENT HERE]`;
@@ -301,9 +314,14 @@ My transactions and bank statement:
         expense: categories.find((category) => category.type === "expense")?.id || "",
         income: categories.find((category) => category.type === "income")?.id || "",
       };
+      // Same day, type and amount as something already recorded, but worded
+      // differently: probably the same purchase logged by hand. Left out
+      // unless ticked (F-19).
+      const seen = new Set(transactions.map((t) => `${t.date}|${t.type}|${t.amount}`));
       const rows = parsed.rows.map((row, index) => {
         const historyCategoryId = history.get(`${row.type}|${normaliseDescription(row.description)}`);
-        return { ...row, previewId: `${row.sourceRow}-${index}`, categoryId: historyCategoryId || fallback[row.type], matchedByHistory: Boolean(historyCategoryId) };
+        const possibleDuplicate = seen.has(`${row.date}|${row.type}|${row.amount}`);
+        return { ...row, previewId: `${row.sourceRow}-${index}`, categoryId: historyCategoryId || fallback[row.type], matchedByHistory: Boolean(historyCategoryId), possibleDuplicate, include: !possibleDuplicate };
       });
       setCsvPreview({ ...parsed, rows, fileName: file.name });
     } catch (error) {
@@ -311,13 +329,29 @@ My transactions and bank statement:
     }
   };
 
+  const setCsvInclude = (previewId, include) => {
+    setCsvPreview((current) => ({ ...current, rows: current.rows.map((row) => row.previewId === previewId ? { ...row, include } : row) }));
+  };
+  // What the import will do to the balances, said before it happens (F-19):
+  // expenses come out of their envelopes, income goes to Unallocated.
+  const csvIncluded = csvPreview ? csvPreview.rows.filter((row) => row.include) : [];
+  const csvOut = csvIncluded.filter((row) => row.type === "expense").reduce((s, row) => s + row.amount, 0);
+  const csvEnvelopes = new Set(csvIncluded.filter((row) => row.type === "expense").map((row) => row.categoryId)).size;
+  const csvIn = csvIncluded.filter((row) => row.type === "income").reduce((s, row) => s + row.amount, 0);
+  const csvEffect = [
+    csvOut > 0 ? `takes ${fmtAUD(csvOut)} out of ${csvEnvelopes} envelope${csvEnvelopes === 1 ? "" : "s"}` : "",
+    csvIn > 0 ? `adds ${fmtAUD(csvIn)} to Unallocated` : "",
+  ].filter(Boolean).join(" and ");
+  const csvPossible = csvPreview ? csvPreview.rows.filter((row) => row.possibleDuplicate).length : 0;
+
   const setCsvCategory = (previewId, categoryId) => {
     setCsvPreview((current) => ({ ...current, rows: current.rows.map((row) => row.previewId === previewId ? { ...row, categoryId, matchedByHistory: false } : row) }));
   };
 
   const runCsvImport = () => {
     if (!csvPreview?.rows.length || typeof onImportTransactions !== "function") return;
-    const rows = csvPreview.rows.map(({ previewId, matchedByHistory, sourceRow, ...row }) => ({ ...row, addedBy: activeUserId }));
+    const rows = csvPreview.rows.filter((row) => row.include).map(({ previewId, matchedByHistory, sourceRow, possibleDuplicate, include, ...row }) => ({ ...row, addedBy: activeUserId }));
+    if (!rows.length) return;
     const result = onImportTransactions(rows, { invalid: csvPreview.invalid, duplicates: csvPreview.duplicates, rounded: csvPreview.rounded, preDeduped: true });
     if (result?.ok) { setCsvPreview(null); setCsvError(""); setImportOpen(false); }
   };
@@ -354,7 +388,14 @@ My transactions and bank statement:
   })).filter((entry) => entry.value > 0);
   const { income, expense: expenses, net } = totals(rangeTx);
 
-  const daysInRange = Math.max(1, Math.round((new Date(clamped.end) - new Date(clamped.start)) / 86400000) + 1);
+  // A blank From or To used to make this NaN, and "Avg daily spend" showed
+  // "$NaN" (F-21). A blank end means today; a blank start means the first
+  // transaction in range.
+  const firstDate = rangeTx.reduce((min, t) => (t.date && (!min || t.date < min) ? t.date : min), "");
+  const spanStart = clamped.start || firstDate || todayISO();
+  const spanEnd = clamped.end || todayISO();
+  const spanDays = Math.round((Date.parse(spanEnd + "T00:00:00Z") - Date.parse(spanStart + "T00:00:00Z")) / 86400000) + 1;
+  const daysInRange = Number.isFinite(spanDays) ? Math.max(1, spanDays) : 1;
   const avgDaily = daysInRange > 0 ? expenses / daysInRange : 0;
 
   const byCat = {};
@@ -402,7 +443,7 @@ My transactions and bank statement:
           <div className="byb-panel" style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
             <input style={{ ...styles.input, flex: 2, minWidth: 140 }} placeholder="Asset name (e.g. Superannuation)" value={assetName} onChange={(e) => setAssetName(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") submitAsset(); if (e.key === "Escape") closeAssetForm(); }} autoFocus />
-            <input style={{ ...styles.input, flex: 1, minWidth: 120 }} type="number" step="0.01" inputMode="decimal" placeholder="Value ($)" value={assetValue} onChange={(e) => setAssetValue(e.target.value)}
+            <input style={{ ...styles.input, flex: 1, minWidth: 120 }} type="number" step="0.01" inputMode="decimal" placeholder={`Value (${currencySymbol()})`} value={assetValue} onChange={(e) => setAssetValue(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") submitAsset(); if (e.key === "Escape") closeAssetForm(); }} />
             <button style={{ ...styles.button, whiteSpace: "nowrap" }} onClick={submitAsset}>{assetForm.id ? "Update" : "Add"}</button>
             <button style={{ ...styles.buttonGhost, whiteSpace: "nowrap" }} onClick={closeAssetForm}>Cancel</button>
@@ -411,14 +452,18 @@ My transactions and bank statement:
 
         {/* Asset list */}
         {assets.length === 0 && assetForm === null && (
-          <EmptyState icon={IconWallet} title="No assets added yet." hint="Track superannuation, property, savings accounts and anything else you own, for the full picture rather than just the spending." styles={styles} />
+          <EmptyState icon={IconWallet} title="No assets added yet." hint="Track retirement savings, property, savings accounts and anything else you own, for the full picture rather than just the spending." styles={styles} />
         )}
         {assets.map((a) => (
           <div key={a.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 0", borderBottom: `1px solid ${styles.border}`, gap: 8 }}>
             <span style={{ fontWeight: 500, flex: 1 }}>{a.name}</span>
-            <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700, color: "var(--byb-ok)", fontSize: 15, whiteSpace: "nowrap" }}>{fmtAUD(a.value)}</span>
-            <button style={{ ...styles.buttonGhost, fontSize: 11, padding: "4px 10px", whiteSpace: "nowrap" }} onClick={() => openEditAsset(a)}>Edit</button>
-            <button style={{ ...styles.buttonDanger, fontSize: 11, padding: "4px 10px", whiteSpace: "nowrap" }} onClick={() => onDeleteAsset(a.id)}>Delete</button>
+            <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700, color: a.value < 0 ? "var(--byb-over-text)" : "var(--byb-ok-text)", fontSize: 15, whiteSpace: "nowrap" }}>{fmtAUD(a.value)}</span>
+            <button style={{ ...styles.buttonGhost, fontSize: 13, padding: "8px 12px", minHeight: 44, whiteSpace: "nowrap" }} onClick={() => openEditAsset(a)}>Edit</button>
+            <button style={{ ...styles.buttonDanger, fontSize: 13, padding: "8px 12px", minHeight: 44, whiteSpace: "nowrap" }}
+              onClick={async () => {
+                const ok = await askConfirm({ title: `Delete ${a.name}?`, message: `${fmtAUD(a.value)} comes off your net worth. This cannot be undone.`, confirmLabel: "Delete", danger: true });
+                if (ok) onDeleteAsset(a.id);
+              }}>Delete</button>
           </div>
         ))}
       </div>
@@ -466,22 +511,32 @@ My transactions and bank statement:
             style={{ ...styles.input, marginBottom: 10 }}
             onChange={(event) => chooseCsv(event.target.files?.[0])}
           />
-          {csvError && <div role="alert" style={{ color: "var(--byb-over)", fontSize: 13, marginBottom: 10 }}>{csvError}</div>}
+          {csvError && <div role="alert" style={{ color: "var(--byb-over-text)", fontSize: 13, marginBottom: 10 }}>{csvError}</div>}
           {csvPreview && (
             <div data-testid="csv-preview" style={{ marginBottom: 16 }}>
               <div style={{ fontSize: 12, color: styles.textMuted, marginBottom: 8 }}>
                 {csvPreview.fileName}: {csvPreview.rows.length} new · {csvPreview.duplicates} already imported · {csvPreview.invalid} invalid
               </div>
+              {csvEffect && <div data-testid="csv-effect" style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Importing {csvEffect}.</div>}
+              {csvPossible > 0 && (
+                <div style={{ fontSize: 13, color: "var(--byb-low-text)", marginBottom: 8 }}>
+                  {csvPossible} row{csvPossible === 1 ? " looks" : "s look"} like something already entered by hand (same day and amount). {csvPossible === 1 ? "It is" : "They are"} left out unless you tick {csvPossible === 1 ? "it" : "them"}.
+                </div>
+              )}
               {csvPreview.rows.length === 0 ? (
                 <div style={{ fontSize: 13 }}>No new transactions found in this statement.</div>
               ) : (
                 <>
                   <div style={{ maxHeight: 320, overflowY: "auto", border: `1px solid ${styles.border}`, borderRadius: 6 }}>
                     {csvPreview.rows.map((row) => (
-                      <div key={row.previewId} data-testid="csv-preview-row" style={{ display: "grid", gridTemplateColumns: styles.isMobile ? "1fr" : "90px minmax(130px, 1fr) 100px minmax(130px, 180px)", gap: 8, alignItems: "center", padding: 8, borderBottom: `1px solid ${styles.border}` }}>
-                        <span style={{ fontSize: 12 }}>{row.date}</span>
+                      <div key={row.previewId} data-testid="csv-preview-row" style={{ display: "grid", gridTemplateColumns: styles.isMobile ? "1fr" : "28px 90px minmax(130px, 1fr) 100px minmax(130px, 180px)", gap: 8, alignItems: "center", padding: 8, borderBottom: `1px solid ${styles.border}`, opacity: row.include ? 1 : 0.6 }}>
+                        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 32 }}>
+                          <input type="checkbox" checked={row.include} onChange={(event) => setCsvInclude(row.previewId, event.target.checked)} aria-label={`Import ${row.description}`} />
+                          {styles.isMobile && <span style={{ fontSize: 13 }}>Import</span>}
+                        </label>
+                        <span style={{ fontSize: 13 }}>{row.date}{row.possibleDuplicate && <span style={{ display: "block", color: "var(--byb-low-text)", fontWeight: 600 }}>Possible duplicate</span>}</span>
                         <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{row.description}</span>
-                        <strong style={{ color: row.type === "income" ? "var(--byb-ok)" : "var(--byb-over)", fontVariantNumeric: "tabular-nums" }}>{row.type === "income" ? "+" : "−"}{fmtAUD(row.amount)}</strong>
+                        <strong style={{ color: row.type === "income" ? "var(--byb-ok-text)" : "var(--byb-over-text)", fontVariantNumeric: "tabular-nums" }}>{row.type === "income" ? "+" : "−"}{fmtAUD(row.amount)}</strong>
                         <label>
                           <span className="sr-only">Category for {row.description}</span>
                           <select aria-label={`Category for ${row.description}`} style={{ ...styles.input, width: "100%" }} value={row.categoryId} onChange={(event) => setCsvCategory(row.previewId, event.target.value)}>
@@ -491,7 +546,7 @@ My transactions and bank statement:
                       </div>
                     ))}
                   </div>
-                  <button style={{ ...styles.button, marginTop: 10 }} onClick={runCsvImport}>Import {csvPreview.rows.length} transaction{csvPreview.rows.length === 1 ? "" : "s"}</button>
+                  <button style={{ ...styles.button, marginTop: 10 }} onClick={runCsvImport} disabled={csvIncluded.length === 0}>Import {csvIncluded.length} transaction{csvIncluded.length === 1 ? "" : "s"}</button>
                 </>
               )}
             </div>
@@ -505,11 +560,11 @@ My transactions and bank statement:
           <div style={{ marginBottom: 14 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
               <div style={styles.label}>Step 1 — Copy this prompt and send it to your AI with your bank statement attached</div>
-              <button style={{ ...styles.buttonGhost, fontSize: 11, padding: "4px 10px", whiteSpace: "nowrap" }} onClick={copyPrompt}>
+              <button style={{ ...styles.buttonGhost, fontSize: "var(--byb-text-xs)", padding: "4px 10px", whiteSpace: "nowrap" }} onClick={copyPrompt}>
                 {importCopied ? "Copied!" : "Copy prompt"}
               </button>
             </div>
-            <pre style={{ background: "var(--byb-surface-sunken)", border: `1px solid ${styles.border}`, borderRadius: 6, padding: "10px 12px", fontSize: 11, overflowX: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word", color: styles.text, maxHeight: 200, overflow: "auto", margin: 0 }}>
+            <pre style={{ background: "var(--byb-surface-sunken)", border: `1px solid ${styles.border}`, borderRadius: 6, padding: "10px 12px", fontSize: "var(--byb-text-xs)", overflowX: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word", color: styles.text, maxHeight: 200, overflow: "auto", margin: 0 }}>
               {aiPrompt}
             </pre>
           </div>
@@ -587,17 +642,17 @@ My transactions and bank statement:
                 <span style={{ fontVariantNumeric: "tabular-nums" }}>
                   <span style={{ color: "var(--byb-ok)" }}>+{fmtAUD(m.income)}</span>
                   {" · "}
-                  <span style={{ color: PALETTE.warn }}>−{fmtAUD(m.expense)}</span>
+                  <span style={{ color: "var(--byb-over-text)" }}>−{fmtAUD(m.expense)}</span>
                 </span>
               </div>
             )}
             {!styles.isMobile && <div style={{ fontSize: 12, color: styles.textMuted }}>{formatMonth(m.month)}</div>}
             <div>
               <div className="byb-bar-fill" style={{ height: 8, background: PALETTE.primary, width: `${(m.income / maxTrend) * 100}%`, borderRadius: 3, marginBottom: 4 }} />
-              <div className="byb-bar-fill" style={{ height: 8, background: PALETTE.warn, width: `${(m.expense / maxTrend) * 100}%`, borderRadius: 3 }} />
+              <div className="byb-bar-fill" style={{ height: 8, background: "var(--byb-low)", width: `${(m.expense / maxTrend) * 100}%`, borderRadius: 3 }} />
             </div>
             {!styles.isMobile && (
-              <div style={{ fontSize: 11, color: styles.textMuted, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+              <div style={{ fontSize: "var(--byb-text-xs)", color: styles.textMuted, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                 <div style={{ color: "var(--byb-ok)" }}>+{fmtAUD(m.income)}</div>
                 <div>−{fmtAUD(m.expense)}</div>
               </div>
@@ -636,10 +691,10 @@ My transactions and bank statement:
             {historicalBudgets.map((row) => (
               <div key={row.month} data-testid="budget-history-row" style={{ display: "grid", gridTemplateColumns: styles.isMobile ? "1fr 1fr" : "minmax(130px, 1fr) repeat(3, minmax(110px, 1fr))", gap: 8, padding: "9px 0", borderBottom: `1px solid ${styles.border}`, alignItems: "baseline" }}>
                 <strong style={{ gridColumn: styles.isMobile ? "span 2" : "auto" }}>{formatMonth(row.month)}</strong>
-                <span><span style={{ color: styles.textMuted, fontSize: 11 }}>Budgeted</span><br /><strong>{row.hasPlan ? fmtAUD(row.budgeted) : "—"}</strong></span>
-                <span><span style={{ color: styles.textMuted, fontSize: 11 }}>Spent</span><br /><strong>{fmtAUD(row.spent)}</strong></span>
+                <span><span style={{ color: styles.textMuted, fontSize: "var(--byb-text-xs)" }}>Budgeted</span><br /><strong>{row.hasPlan ? fmtAUD(row.budgeted) : "—"}</strong></span>
+                <span><span style={{ color: styles.textMuted, fontSize: "var(--byb-text-xs)" }}>Spent</span><br /><strong>{fmtAUD(row.spent)}</strong></span>
                 <span style={{ color: row.variance >= 0 ? "var(--byb-ok)" : "var(--byb-over)" }}>
-                  <span style={{ fontSize: 11 }}>{row.variance >= 0 ? "Under by" : "Over by"}</span><br /><strong>{fmtAUD(Math.abs(row.variance))}</strong>
+                  <span style={{ fontSize: "var(--byb-text-xs)" }}>{row.variance >= 0 ? "Under by" : "Over by"}</span><br /><strong>{fmtAUD(Math.abs(row.variance))}</strong>
                 </span>
               </div>
             ))}
@@ -651,11 +706,12 @@ My transactions and bank statement:
       <div style={{ ...styles.sectionTitle, display: "flex", alignItems: "center", gap: 6 }}><IconHistory size={14} /> Reconcile history</div>
       {(() => {
         const entries = (reconcileLog || []).slice(0, 24);
-        if (entries.length === 0) return <div style={{ ...styles.card, color: styles.textMuted, fontSize: 13 }}>No reconciles yet. Run one from the Dashboard at the end of the month.</div>;
+        if (entries.length === 0) return <div style={{ ...styles.card, color: styles.textMuted, fontSize: 13 }}>No reconciles yet. Run one from Home at the end of the month.</div>;
         return (
           <div style={{ ...styles.card, padding: 0 }}>
             {entries.map((e) => (
-              <ReconcileEntry key={e.id} entry={e} categoriesById={categoriesById} usersById={usersById} styles={styles} />
+              <ReconcileEntry key={e.id} entry={e} categoriesById={categoriesById} usersById={usersById} styles={styles}
+                canUndo={!!canUndoReconcile && canUndoReconcile(e)} onUndo={onUndoReconcile} />
             ))}
           </div>
         );
@@ -664,21 +720,28 @@ My transactions and bank statement:
       {/* Envelope transfers log */}
       <div style={styles.sectionTitle}>Envelope transfers</div>
       {(() => {
-        const rangeTransfers = (transfers || []).filter((t) => t.date >= clamped.start && t.date <= clamped.end).slice(0, 50);
+        const rangeTransfers = (transfers || [])
+          .filter((t) => (!clamped.start || (t.date || "") >= clamped.start) && (!clamped.end || (t.date || "") <= clamped.end))
+          .slice(0, 50);
+        // Fills come from Unallocated, which is not an envelope.
+        const endName = (id) => (id === "unallocated" ? "Unallocated" : categoriesById[id]?.name || "Deleted envelope");
+        const endColour = (id) => (id === "unallocated" ? "#9CA3AF" : categoriesById[id]?.colour || "#999");
+        const note = (t) => (t.kind === "fill" ? "Fill" : t.description || "");
         if (rangeTransfers.length === 0) return <div style={{ ...styles.card, color: styles.textMuted, fontSize: 13 }}>No transfers in this period.</div>;
         return styles.isMobile ? (
           <div>
             {rangeTransfers.map((t) => (
               <div key={t.id} style={styles.txCard}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ fontSize: 11, color: styles.textMuted }}>{t.date}</span>
+                  <span style={{ fontSize: 13, color: styles.textMuted }}>{t.date}</span>
                   <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700 }}>{fmtAUD(t.amount)}</span>
                 </div>
                 <div style={{ fontSize: 13 }}>
-                  <span style={styles.pill(categoriesById[t.fromId]?.colour || "#999")}>{categoriesById[t.fromId]?.name || "?"}</span>
+                  <span style={styles.pill(endColour(t.fromId))}>{endName(t.fromId)}</span>
                   {" → "}
-                  <span style={styles.pill(categoriesById[t.toId]?.colour || "#999")}>{categoriesById[t.toId]?.name || "?"}</span>
+                  <span style={styles.pill(endColour(t.toId))}>{endName(t.toId)}</span>
                 </div>
+                {note(t) && <div style={{ fontSize: 13, color: styles.textMuted, marginTop: 4 }}>{note(t)}</div>}
               </div>
             ))}
           </div>
@@ -689,14 +752,16 @@ My transactions and bank statement:
                 <th style={styles.th}>Date</th>
                 <th style={styles.th}>From</th>
                 <th style={styles.th}>To</th>
+                <th style={styles.th}>Note</th>
                 <th style={{ ...styles.th, textAlign: "right" }}>Amount</th>
               </tr></thead>
               <tbody>
                 {rangeTransfers.map((t) => (
                   <tr key={t.id}>
                     <td style={styles.td}>{t.date}</td>
-                    <td style={styles.td}><span style={styles.pill(categoriesById[t.fromId]?.colour || "#999")}>{categoriesById[t.fromId]?.name || "?"}</span></td>
-                    <td style={styles.td}><span style={styles.pill(categoriesById[t.toId]?.colour || "#999")}>{categoriesById[t.toId]?.name || "?"}</span></td>
+                    <td style={styles.td}><span style={styles.pill(endColour(t.fromId))}>{endName(t.fromId)}</span></td>
+                    <td style={styles.td}><span style={styles.pill(endColour(t.toId))}>{endName(t.toId)}</span></td>
+                    <td style={{ ...styles.td, color: styles.textMuted }}>{note(t)}</td>
                     <td style={{ ...styles.td, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{fmtAUD(t.amount)}</td>
                   </tr>
                 ))}

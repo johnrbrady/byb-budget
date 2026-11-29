@@ -2,7 +2,7 @@ import React from "react";
 
 export function PieChart({ data, size = 180 }) {
   const total = data.reduce((s, d) => s + (d.value || 0), 0);
-  if (total <= 0) return <div style={{ fontSize: 13, color: "#9AA09A", textAlign: "center", padding: 20 }}>No data</div>;
+  if (total <= 0) return <div style={{ fontSize: 13, color: "var(--byb-text-muted)", textAlign: "center", padding: 20 }}>No data</div>;
   let angle = -Math.PI / 2;
   const cx = size / 2, cy = size / 2, r = size / 2 - 2;
   const segments = data.filter((d) => d.value > 0).map((d) => {

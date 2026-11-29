@@ -12,6 +12,8 @@ const OWNER_ID = "u-owner";
 const MEMBER_ID = "u-member";
 const OWNER_PASSWORD = "owner-pass";
 const MEMBER_PASSWORD = "member-pass";
+// Three groups of four from an alphabet with no 0/o, 1/l/i.
+const TEMPORARY_PASSWORD = /^[2-9a-hjkmnp-z]{4}-[2-9a-hjkmnp-z]{4}-[2-9a-hjkmnp-z]{4}$/;
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -188,7 +190,7 @@ test("an admin-created account receives a generated credential and cannot be cla
     const ownerLogin = await login(server, OWNER_ID, OWNER_PASSWORD);
     const added = await request(server.port, "POST", "/api/admin/add-user", { name: "New Synthetic User", role: "member", colour: "#7FB069" }, ownerLogin.body.token);
     expect(added.status).toBe(200);
-    expect(added.body.temporaryPassword).toMatch(/^[a-f0-9]{32}$/);
+    expect(added.body.temporaryPassword).toMatch(TEMPORARY_PASSWORD);
 
     const claimed = await login(server, added.body.user.id, "attacker-chosen-password");
     expect(claimed.status).toBe(401);
@@ -199,14 +201,15 @@ test("an admin-created account receives a generated credential and cannot be cla
   }
 });
 
-test("bootstrap refuses a trivially short first password", async () => {
+test("first-run setup refuses a trivially short first password", async () => {
   const server = await startServer({
     budgetData: budget([{ id: OWNER_ID, name: "Synthetic Owner", role: "owner", colour: "#7FB069" }]),
     passwords: {},
   });
   try {
-    const response = await login(server, OWNER_ID, "x");
+    const response = await request(server.port, "POST", "/api/auth/setup", { userId: OWNER_ID, password: "x" });
     expect(response.status).toBe(400);
+    expect(JSON.parse(fs.readFileSync(path.join(server.dataDir, "passwords.json"), "utf8"))).toEqual({});
   } finally {
     server.stop();
   }
@@ -306,7 +309,7 @@ test("an admin password reset issues a generated credential and revokes target s
       targetUserId: MEMBER_ID,
     }, owner.body.token);
     expect(reset.status).toBe(200);
-    expect(reset.body.temporaryPassword).toMatch(/^[a-f0-9]{32}$/);
+    expect(reset.body.temporaryPassword).toMatch(TEMPORARY_PASSWORD);
     expect((await request(server.port, "GET", "/api/data", undefined, member.body.token)).status).toBe(401);
     expect((await login(server, MEMBER_ID, MEMBER_PASSWORD)).status).toBe(401);
     expect((await login(server, MEMBER_ID, reset.body.temporaryPassword)).status).toBe(200);

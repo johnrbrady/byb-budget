@@ -1,7 +1,10 @@
 /* BYB! service worker — cache static assets for instant loads.
    API requests are never cached: budget data must always be fresh. */
 
-const CACHE_NAME = "byb-static-v2";
+// Bumped whenever the caching rules change. Activating a new name deletes the
+// old cache whole, which also clears hashed asset files from earlier releases
+// that the stale-while-revalidate path below would otherwise keep for ever.
+const CACHE_NAME = "byb-static-v3";
 const PRECACHE = ["/", "/manifest.json", "/logo.png"];
 
 self.addEventListener("install", (event) => {
@@ -29,8 +32,12 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put("/", copy));
+          // Only a good page becomes the offline shell. A 429 or 500 cached here
+          // would be what the household sees every time they are offline.
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put("/", copy));
+          }
           return res;
         })
         .catch(() => caches.match("/"))

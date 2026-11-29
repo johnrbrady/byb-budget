@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { PALETTE, SAVINGS_CAT } from "../lib/constants.js";
-import { centsToInput, fmtAUD, parseAUDToCents, todayISO } from "../lib/utils.js";
+import { centsToInput, fmtAUD, parseAUDToCents, todayISO, currencySymbol } from "../lib/utils.js";
 import { descriptionSuggestions } from "../lib/descriptionSuggestions.js";
 
 const inputCents = (value, options) => {
@@ -53,8 +53,28 @@ export function TxForm({ tx, categories, transactionHistory = [], activeUserId, 
   const parsedFormAmount = inputCents(form.amount) || 0;
   const splitOverAmount = !!splitAllocations &&
     splitAllocations.reduce((s, a) => s + a.amount, 0) > parsedFormAmount;
+  // Say why Save does nothing (F-22).
+  let amountProblem = "";
+  if (String(form.amount ?? "").trim() !== "") {
+    try { parseAUDToCents(form.amount); } catch (err) { amountProblem = /no cents/.test(err.message) ? err.message : "Enter an amount like 12.50"; }
+  }
+  const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(form.date || "");
+  const [showProblems, setShowProblems] = useState(false);
+  // What the envelope will hold once this is saved (F-16). Editing an expense
+  // in the same envelope gives its old amount back first.
+  const chosenCat = categories.find((c) => c.id === form.categoryId);
+  let afterLine = "";
+  if (form.type === "expense" && chosenCat?.type === "expense" && parsedFormAmount > 0) {
+    const giveBack = tx && tx.type === "expense" && tx.categoryId === chosenCat.id ? tx.amount : 0;
+    const after = (chosenCat.envelopeBalance || 0) + giveBack - parsedFormAmount;
+    afterLine = after < 0
+      ? `${chosenCat.name} will be ${fmtAUD(-after)} over`
+      : `${chosenCat.name} will have ${fmtAUD(after)} left`;
+  }
   const submit = (e) => {
     e.preventDefault();
+    setShowProblems(true);
+    if (!dateOk && form.type !== "transfer") return;
     const amount = inputCents(form.amount);
     if (!amount || amount <= 0) return;
     if (form.type === "transfer") {
@@ -71,16 +91,19 @@ export function TxForm({ tx, categories, transactionHistory = [], activeUserId, 
   const cols = mobile ? "1fr 1fr" : (isIncome && !isTransfer) ? "repeat(6, 1fr)" : "repeat(5, 1fr)";
   return (
     <form className="byb-panel" onSubmit={submit} onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }} style={{ ...styles.card, marginBottom: 16, display: "grid", gridTemplateColumns: cols, gap: 10, ...style }} data-testid="tx-form">
-      <div style={mobile ? { gridColumn: "span 2" } : {}}><div style={styles.label}>Date</div><input style={styles.input} type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
+      <div style={mobile ? { gridColumn: "span 2" } : {}}><div style={styles.label}>Date</div><input style={styles.input} type="date" required aria-invalid={showProblems && !dateOk ? "true" : undefined} value={form.date || ""} onChange={(e) => setForm({ ...form, date: e.target.value })} data-testid="tx-date" />
+        {showProblems && !dateOk && !isTransfer && <div role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)", marginTop: 4 }}>Choose a date</div>}</div>
       <div>
         <div style={styles.label}>Type</div>
         <select style={styles.input} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value, categoryId: categories.find((c) => c.type === e.target.value)?.id || "", fromCatId: "", toCatId: "", allocatedEnvelopeId: "", allocations: [] })}>
           <option value="expense">Expense</option>
           <option value="income">Income</option>
-          <option value="transfer">Transfer</option>
+          {!tx && <option value="transfer">Transfer</option>}
         </select>
       </div>
-      <div><div style={styles.label}>Amount</div><input style={styles.input} type="number" step="0.01" min="0" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required data-testid="tx-amount" /></div>
+      <div><div style={styles.label}>Amount</div><input style={styles.input} type="number" step="0.01" min="0" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required aria-invalid={amountProblem ? "true" : undefined} data-testid="tx-amount" />
+        {amountProblem && <div role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)", marginTop: 4 }}>{amountProblem}</div>}
+        {!amountProblem && afterLine && <div data-testid="tx-after" style={{ fontSize: 13, color: afterLine.endsWith("over") ? "var(--byb-over-text)" : styles.textMuted, marginTop: 4 }}>{afterLine}</div>}</div>
       {isTransfer ? (
         <>
           <div>
@@ -114,7 +137,7 @@ export function TxForm({ tx, categories, transactionHistory = [], activeUserId, 
                   {splitAllocations.map((a, i) => (
                     <span key={i}>{categories.find((c) => c.id === a.catId)?.name || "?"} — {fmtAUD(a.amount)}</span>
                   ))}
-                  <span style={{ color: splitOverAmount ? "var(--byb-over)" : styles.textMuted, fontSize: 11 }}>
+                  <span style={{ color: splitOverAmount ? "var(--byb-over-text)" : styles.textMuted, fontSize: 13 }}>
                     {splitOverAmount
                       ? `Split exceeds the amount — it will be scaled down to ${fmtAUD(parsedFormAmount)}`
                       : "Split kept as is · change it in Add Income"}
@@ -192,7 +215,7 @@ export function AddAmountForm({ categories, onSave, onCancel, styles }) {
     <form className="byb-panel" onSubmit={submit} onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}
       style={{ ...styles.card, marginBottom: 16, display: "grid", gridTemplateColumns: mobile ? "1fr 1fr" : "1fr 1fr 2fr auto auto", gap: 10, borderColor: PALETTE.primary, background: "var(--byb-primary-tint)" }}>
       <div>
-        <div style={styles.label}>Amount ($)</div>
+        <div style={styles.label}>Amount ({currencySymbol()})</div>
         <input style={styles.input} type="number" step="0.01" min="0" inputMode="decimal" placeholder="0.00" value={amount} autoFocus onChange={(e) => setAmount(e.target.value)} required />
       </div>
       <div>
@@ -267,7 +290,7 @@ export function CatForm({ cat, onSave, onCancel, onDelete, styles }) {
                     onChange={(e) => setForm({ ...form, isAccumulating: e.target.checked })} />
                   <span>Saving envelope</span>
                 </label>
-                <span style={{ fontSize: 11, color: styles.textMuted }}>(balance builds up)</span>
+                <span style={{ fontSize: "var(--byb-text-xs)", color: styles.textMuted }}>(balance builds up)</span>
               </>
             )}
           </div>
@@ -296,7 +319,7 @@ export function CatForm({ cat, onSave, onCancel, onDelete, styles }) {
   );
 }
 
-export function RuleForm({ rule, categories, users, activeUserId, onSave, onCancel, styles }) {
+export function RuleForm({ rule, categories, users, activeUserId, onSave, onCancel, onDelete, styles }) {
   const [form, setForm] = useState(
     rule ? { ...rule, amount: centsToInput(rule.amount) } : { label: "", amount: "", type: "expense", categoryId: categories.find((c) => c.type === "expense")?.id || "", frequency: "monthly", nextDueDate: todayISO(), addedBy: activeUserId }
   );
@@ -336,6 +359,11 @@ export function RuleForm({ rule, categories, users, activeUserId, onSave, onCanc
         <button type="submit" style={{ ...styles.button, flex: mobile ? 1 : "none" }}>Save</button>
         <button type="button" style={{ ...styles.buttonGhost, flex: mobile ? 1 : "none" }} onClick={onCancel}>Cancel</button>
       </div>
+      {onDelete && (
+        <div style={{ gridColumn: "1 / -1" }}>
+          <button type="button" style={{ ...styles.buttonDanger, width: mobile ? "100%" : "auto" }} onClick={onDelete} data-testid="rule-delete">Delete this bill</button>
+        </div>
+      )}
     </form>
   );
 }

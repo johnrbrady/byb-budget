@@ -3,6 +3,21 @@ services:
     build: .
     container_name: byb-budget
     restart: unless-stopped
+    # Run as the TrueNAS "apps" user rather than root. The data folder must be
+    # owned by this user before the first start, or the server cannot write it:
+    #   sudo chown -R 568:568 ./data
+    # An install that has been running as root has a root-owned folder; run the
+    # chown above once before switching to this file.
+    user: "568:568"
+    # The app writes only to /data. Everything else is read-only, with no extra
+    # Linux capabilities and no way to gain privileges.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "3001:3001"
     volumes:
@@ -12,8 +27,13 @@ services:
     environment:
       - BYB_DATA_DIR=/data
       - BYB_PORT=3001
-      - BYB_SESSION_TTL_HOURS=72
-      # Uncomment to enable the read-only integrations API (n8n daily briefing):
+      # 30 days, extended while the app is in use.
+      - BYB_SESSION_TTL_HOURS=720
+      # Set to the number of reverse proxies in front of BYB! (usually 1) if
+      # you put one there. Leave at 0 when clients connect directly.
+      # - BYB_TRUST_PROXY=1
+      # Uncomment to enable the read-only integrations API (n8n daily briefing).
+      # 24+ characters recommended (shorter works, with a warning), e.g.: openssl rand -hex 32
       # - BYB_API_KEY=change-me-to-a-long-random-string
       # Uncomment to POST reconcile events to an n8n webhook:
       # - BYB_WEBHOOK_URL=http://n8n.local:5678/webhook/byb-reconcile

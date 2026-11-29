@@ -379,10 +379,12 @@ describe("reconcileLedger", () => {
     for (const c of before.categories) {
       if (!moved.has(c.id)) expect(endOf(c.id)).toBeCloseTo(startOf(c.id), 10);
     }
-    // What the envelopes gave up is exactly what unallocated received.
+    // What the envelopes gave up is exactly what unallocated received, less
+    // what unallocated paid out to cover red that the surplus could not.
+    const fromUnallocated = result.fromUnallocated || 0;
     const net = result.movements.reduce((s, m) => s + m.amount, 0);
-    expect(net + result.returned).toBeCloseTo(0, 10);
-    expect(result.ledger.unallocatedBalance - before.unallocatedBalance).toBeCloseTo(result.returned, 10);
+    expect(net + result.returned - fromUnallocated).toBeCloseTo(0, 10);
+    expect(result.ledger.unallocatedBalance - before.unallocatedBalance).toBeCloseTo(result.returned - fromUnallocated, 10);
     // And the household is no richer or poorer for any of it.
     expect(total(result.ledger)).toBeCloseTo(total(before), 10);
   };
@@ -408,18 +410,30 @@ describe("reconcileLedger", () => {
     expectMovementsExplainLedger(before, result);
   });
 
-  test("deficit only: with no surplus to pool, nothing is covered and nothing moves", () => {
+  test("deficit only: with no surplus to pool, unallocated covers the red", () => {
     const before = ledgerOf(500, envelope("a", -30), envelope("b", -55));
     const result = reconcileLedger(before);
 
     expect(result.pooled).toBe(0);
-    expect(result.toppedUp).toBe(0);
+    expect(result.toppedUp).toBe(2);
     expect(result.returned).toBe(0);
-    // The overdrafts stay where they are: unallocated is not raided to clear
-    // them, which is what the reconcile has always done.
-    expect(balanceOf(result.ledger, "a")).toBe(-30);
-    expect(balanceOf(result.ledger, "b")).toBe(-55);
-    expect(result.movements).toEqual([]);
+    // John's rule (2026-11-21): surplus envelopes first, then Unallocated.
+    expect(result.fromUnallocated).toBe(85);
+    expect(result.ledger.unallocatedBalance).toBe(415);
+    expect(balanceOf(result.ledger, "a")).toBe(0);
+    expect(balanceOf(result.ledger, "b")).toBe(0);
+    expect(movementFor(result, "b")).toEqual({ catId: "b", before: -55, amount: 55, after: 0 });
+    expectMovementsExplainLedger(before, result);
+  });
+
+  test("red that neither surplus nor unallocated can cover carries over", () => {
+    const before = ledgerOf(10, envelope("a", 20), envelope("b", -40));
+    const result = reconcileLedger(before);
+
+    expect(result.pooled).toBe(20);
+    expect(result.fromUnallocated).toBe(10);
+    expect(result.ledger.unallocatedBalance).toBe(0);
+    expect(balanceOf(result.ledger, "b")).toBe(-10);
     expectMovementsExplainLedger(before, result);
   });
 

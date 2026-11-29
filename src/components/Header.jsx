@@ -1,5 +1,5 @@
 import React from "react";
-import { PALETTE, VIEW_TITLES } from "../lib/constants.js";
+import { VIEW_TITLES } from "../lib/constants.js";
 import { formatMonth, formatMonthShort } from "../lib/utils.js";
 import { IconLogout } from "./Icons.jsx";
 
@@ -23,22 +23,24 @@ export function Header({ view, activeMonth, setActiveMonth, availableMonths, use
           <button
             onClick={onOpenSettings}
             title={`${activeUser.name} — Settings`}
-            style={{ ...styles.avatarCircle(activeUser), fontSize: 13, border: "none", cursor: "pointer", outline: "none", position: "relative" }}
+            style={{ ...styles.avatarCircle(activeUser), fontSize: 15, width: 36, height: 36, border: "none", cursor: "pointer", position: "relative", boxShadow: "0 0 0 4px var(--byb-surface)", margin: 4 }}
             data-testid="settings-btn"
             aria-label="Settings"
           >
             {activeUser.name[0]}
           </button>
         )}
-        {onLogout && (
+        {/* Sign out lives in Settings (F-34): beside the Settings button it was a
+            32px icon one slip away, with no confirmation and a pending save
+            at risk. Desktop keeps a labelled button, where there is room. */}
+        {onLogout && !mobile && (
           <button
-            style={{ padding: mobile ? "7px 9px" : "6px 12px", borderRadius: 6, border: `1px solid ${PALETTE.warn}`, background: "transparent", color: PALETTE.warn, fontSize: mobile ? 11 : 12, cursor: "pointer", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}
+            style={{ ...styles.buttonGhost, fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }}
             onClick={onLogout}
             aria-label="Sign out"
             title="Sign out"
           >
-            <IconLogout size={14} />
-            {!mobile && "Sign out"}
+            <IconLogout size={14} /> Sign out
           </button>
         )}
       </div>

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { PALETTE } from "../lib/constants.js";
-import { centsToInput, fmtAUD, parseAUDToCents } from "../lib/utils.js";
+import { centsToInput, fmtAUD, parseAUDToCents, currencySymbol } from "../lib/utils.js";
 import { IconZap, IconEdit } from "./Icons.jsx";
 
 export function FirstTimeFillWizard({ categories, onComplete, onSkip, styles }) {
@@ -26,7 +26,7 @@ export function FirstTimeFillWizard({ categories, onComplete, onSkip, styles }) 
   const overBudget = (total) => parsedIncome > 0 && total > parsedIncome;
 
   const overBudgetBanner = (total) => (
-    <div style={{ padding: "10px 14px", borderRadius: 8, background: "#FEF2F2", border: "1px solid #FCA5A5", color: "#B91C1C", fontSize: 13, fontWeight: 500, marginBottom: 12 }}>
+    <div style={{ padding: "10px 14px", borderRadius: 8, background: "var(--byb-over-soft)", border: "1px solid var(--byb-over)", color: "var(--byb-over-text)", fontSize: 13, fontWeight: 500, marginBottom: 12 }}>
       Oops! You have gone over your monthly budget by {fmtAUD(total - parsedIncome)}. Adjust some amounts to bring it back in line.
     </div>
   );
@@ -66,7 +66,7 @@ export function FirstTimeFillWizard({ categories, onComplete, onSkip, styles }) 
         <div style={{ fontSize: 12, color: styles.textMuted, marginBottom: 14 }}>Enter your monthly income. We will calculate suggested amounts for each envelope. You can adjust any of them before applying.</div>
 
         <div style={{ marginBottom: 14 }}>
-          <div style={styles.label}>Monthly income ($)</div>
+          <div style={styles.label}>Monthly income ({currencySymbol()})</div>
           <input
             style={styles.input} type="number" step="0.01" min="0" inputMode="decimal"
             placeholder="e.g. 8000" value={income} autoFocus
@@ -82,7 +82,7 @@ export function FirstTimeFillWizard({ categories, onComplete, onSkip, styles }) 
                   <span style={{ width: 8, height: 8, borderRadius: "50%", background: c.colour, flexShrink: 0 }} />
                   <span style={{ flex: 1, fontSize: 13 }}>
                     {c.name}
-                    {c.suggestedPct ? <span style={{ fontSize: 10, color: styles.textMuted }}> {c.suggestedPct}%</span> : null}
+                    {c.suggestedPct ? <span style={{ fontSize: "var(--byb-text-2xs)", color: styles.textMuted }}> {c.suggestedPct}%</span> : null}
                   </span>
                   <input
                     style={{ ...styles.input, width: 88, textAlign: "right", padding: "4px 8px", fontSize: 13 }}
@@ -119,7 +119,7 @@ export function FirstTimeFillWizard({ categories, onComplete, onSkip, styles }) 
       <div className="byb-panel" style={{ ...styles.card, borderColor: PALETTE.primary, background: "var(--byb-primary-tint)", marginBottom: 20 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
           <div style={{ fontWeight: 700, fontSize: 15 }}>Fill one by one</div>
-          <div style={{ fontSize: 11, color: styles.textMuted }}>{step + 1} of {expCats.length}</div>
+          <div style={{ fontSize: "var(--byb-text-xs)", color: styles.textMuted }}>{step + 1} of {expCats.length}</div>
         </div>
 
         <div style={{ height: 4, background: styles.barTrack, borderRadius: 2, marginBottom: 16, overflow: "hidden" }}>
@@ -136,9 +136,9 @@ export function FirstTimeFillWizard({ categories, onComplete, onSkip, styles }) 
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
           <span style={{ width: 12, height: 12, borderRadius: "50%", background: cur.colour, flexShrink: 0 }} />
           <span style={{ fontWeight: 700, fontSize: 15 }}>{cur.name}</span>
-          {cur.isAccumulating && <span style={{ fontSize: 10, padding: "2px 6px", borderRadius: 99, background: PALETTE.secondary + "55", color: PALETTE.primaryDeep, fontWeight: 700 }}>Saving</span>}
+          {cur.isAccumulating && <span style={{ fontSize: "var(--byb-text-2xs)", padding: "2px 6px", borderRadius: 99, background: PALETTE.secondary + "55", color: "var(--byb-text)", fontWeight: 700 }}>Saving</span>}
         </div>
-        <div style={styles.label}>Monthly budget amount ($)</div>
+        <div style={styles.label}>Monthly budget amount ({currencySymbol()})</div>
         <input
           style={{ ...styles.input, marginBottom: 12 }}
           type="number" step="0.01" min="0" inputMode="decimal" placeholder="0.00"

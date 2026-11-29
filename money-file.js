@@ -1,45 +1,111 @@
 import fs from "fs";
 import path from "path";
 import { createHash, randomBytes } from "crypto";
-import { assertCentsDocument, dollarsToCents, inspectMoneyDocument, toCentsDocument } from "./money-schema.js";
+import { MONEY_SCALE, assertCentsDocument, dollarsToCents, inspectMoneyDocument, toCentsDocument } from "./money-schema.js";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-export function inspectMoneyBytes(bytes, label = "budget.json") {
-  const source = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
-  const document = JSON.parse(source.toString("utf8"));
-  const inspection = inspectMoneyDocument(document);
-  if (inspection.unexpectedNumericPaths.length) {
-    throw new Error(`${label}: unexpected numeric paths: ${inspection.unexpectedNumericPaths.join(", ")}`);
-  }
-  const migrated = toCentsDocument(document, { bumpVersion: document.moneyScale === undefined });
-  const target = Buffer.from(JSON.stringify(migrated, null, 2));
+function checkInvariants(document, migrated) {
   const sourceLedger = (document.unallocatedBalance || 0) + (document.categories || []).reduce((sum, category) => sum + (category.envelopeBalance || 0), 0);
   const targetLedger = (migrated.unallocatedBalance || 0) + (migrated.categories || []).reduce((sum, category) => sum + (category.envelopeBalance || 0), 0);
   const ledgerRoundingConserved = document.moneyScale === 100 ? sourceLedger === targetLedger : dollarsToCents(sourceLedger) === targetLedger;
   const allocationsWithinIncome = (migrated.transactions || []).every((transaction) =>
     transaction.type !== "income" || (transaction.allocations || []).reduce((sum, allocation) => sum + allocation.amount, 0) <= transaction.amount
   );
+  // A reconcile conserves the household total: what the envelopes gave up or
+  // received, plus what went back to Unallocated, less what was drawn from
+  // Unallocated to cover red envelopes, is zero. `fromUnallocated` is absent on
+  // entries written before reconcile could draw on Unallocated.
   const reconcileMovementsBalance = (migrated.reconcileLog || []).every((entry) => {
     if (!Array.isArray(entry.movements) || entry.movements.length === 0) return true;
     return entry.movements.every((movement) => movement.after === movement.before + movement.amount) &&
-      entry.movements.reduce((sum, movement) => sum + movement.amount, 0) + entry.returned === 0;
+      entry.movements.reduce((sum, movement) => sum + movement.amount, 0) + (entry.returned || 0) - (entry.fromUnallocated || 0) === 0;
   });
   const adjustmentsExplainChange = (migrated.adjustments || []).every((entry) =>
     entry.before === undefined || entry.after === undefined || entry.amount === undefined || entry.after - entry.before === entry.amount
   );
-  const invariants = { ledgerRoundingConserved, allocationsWithinIncome, reconcileMovementsBalance, adjustmentsExplainChange };
+  return { ledgerRoundingConserved, allocationsWithinIncome, reconcileMovementsBalance, adjustmentsExplainChange };
+}
+
+// Two very different situations pass through here.
+//
+// A dollars file is about to be rewritten in cents. Every check is a reason to
+// stop: the original is still intact, and a rewrite that does not add up would
+// destroy the only good copy. So the checks throw and the migration refuses.
+//
+// A file already in cents is the household's live data and nothing is going to
+// be rewritten. Refusing to start over it helps nobody: the server crash-loops,
+// the household cannot even open the app to see what is wrong, and the next
+// save would have been the fix (F-01). So for a cents file the same checks are
+// reported as `warnings` and the caller logs them and carries on.
+export function inspectMoneyBytes(bytes, label = "budget.json") {
+  const source = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
+  const document = JSON.parse(source.toString("utf8"));
+  const alreadyCents = !!document && typeof document === "object" && !Array.isArray(document) && document.moneyScale === MONEY_SCALE;
+  if (!alreadyCents) return strictInspection(source, document, label);
+
+  const warnings = [];
+  let inspection;
+  try {
+    inspection = inspectMoneyDocument(document);
+  } catch (error) {
+    // A collection of the wrong shape (an object where an array belongs) cannot
+    // even be walked. Still not a reason to refuse to start.
+    warnings.push(`${label}: could not be inspected: ${error.message}`);
+    inspection = { sourceScale: MONEY_SCALE, counts: {}, rounded: {}, aliasMismatches: 0, unexpectedNumericPaths: [] };
+  }
+  if (inspection.unexpectedNumericPaths.length) {
+    warnings.push(`${label}: unexpected numeric paths: ${inspection.unexpectedNumericPaths.join(", ")}`);
+  }
+  let migrated = document;
+  try {
+    migrated = toCentsDocument(document, { rejectUnexpected: false });
+  } catch (error) {
+    warnings.push(`${label}: ${error.message}`);
+  }
+  let invariants = {};
+  try {
+    invariants = checkInvariants(document, migrated);
+    const failed = Object.entries(invariants).filter(([, passed]) => !passed).map(([name]) => name);
+    if (failed.length) warnings.push(`${label}: invariants failed: ${failed.join(", ")}`);
+  } catch (error) {
+    warnings.push(`${label}: invariants could not be checked: ${error.message}`);
+  }
+  return {
+    label,
+    alreadyCents: true,
+    sourceHash: sha256(source),
+    targetHash: sha256(source),
+    sourceVersion: Number.isSafeInteger(document.dataVersion) ? document.dataVersion : 0,
+    targetVersion: Number.isSafeInteger(document.dataVersion) ? document.dataVersion : 0,
+    moneyFieldCount: Object.values(inspection.counts).reduce((sum, count) => sum + count, 0),
+    invariants,
+    warnings,
+    ...inspection,
+    document,
+  };
+}
+
+function strictInspection(source, document, label) {
+  const inspection = inspectMoneyDocument(document);
+  if (inspection.unexpectedNumericPaths.length) {
+    throw new Error(`${label}: unexpected numeric paths: ${inspection.unexpectedNumericPaths.join(", ")}`);
+  }
+  const migrated = toCentsDocument(document, { bumpVersion: document.moneyScale === undefined });
+  const target = Buffer.from(JSON.stringify(migrated, null, 2));
+  const invariants = checkInvariants(document, migrated);
   const failedInvariants = Object.entries(invariants).filter(([, passed]) => !passed).map(([name]) => name);
   if (failedInvariants.length) throw new Error(`${label}: migration invariants failed: ${failedInvariants.join(", ")}`);
   return {
     label,
-    alreadyCents: document.moneyScale === 100,
+    alreadyCents: false,
     sourceHash: sha256(source),
     targetHash: sha256(target),
     sourceVersion: Number.isSafeInteger(document.dataVersion) ? document.dataVersion : 0,
     targetVersion: migrated.dataVersion,
     moneyFieldCount: Object.values(inspection.counts).reduce((sum, count) => sum + count, 0),
     invariants,
+    warnings: [],
     ...inspection,
     document: migrated,
   };

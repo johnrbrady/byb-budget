@@ -79,7 +79,7 @@ test("a stale second session gets 409 without changing data or dataVersion", asy
       BYB_DATA_DIR: dataDir,
       BYB_PORT: String(port),
       BYB_BCRYPT_ROUNDS: "4",
-      BYB_API_KEY: "test-api-key",
+      BYB_API_KEY: "test-api-key-for-the-concurrency-suite",
     },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
@@ -91,6 +91,9 @@ test("a stale second session gets 409 without changing data or dataVersion", asy
     expect(users.status).toBe(200);
     const userId = users.body.users[0].id;
 
+    // A new install is claimed through first-run setup, not the first login.
+    const setup = await request(port, "POST", "/api/auth/setup", { userId, password: "test-pass" });
+    expect(setup.status).toBe(200);
     const firstLogin = await request(port, "POST", "/api/auth/login", { userId, password: "test-pass" });
     const secondLogin = await request(port, "POST", "/api/auth/login", { userId, password: "test-pass" });
     expect(firstLogin.status).toBe(200);
@@ -135,7 +138,7 @@ test("a stale second session gets 409 without changing data or dataVersion", asy
     expect(legacyView.body).not.toHaveProperty("moneyScale");
     expect(JSON.parse(fs.readFileSync(path.join(dataDir, "budget.json"), "utf8"))).toMatchObject({ moneyScale: 100, unallocatedBalance: 1234, dataVersion: 2, budgetHistory: [{ categories: [{ baseAmount: 50000, targetAmount: 90000 }] }] });
 
-    const summary = await request(port, "GET", "/api/integrations/summary", undefined, undefined, { "X-API-Key": "test-api-key" });
+    const summary = await request(port, "GET", "/api/integrations/summary", undefined, undefined, { "X-API-Key": "test-api-key-for-the-concurrency-suite" });
     expect(summary.status).toBe(200);
     expect(summary.body).toMatchObject({ unallocatedBalance: 12.34, totalInEnvelopes: 0, monthIncome: 0, monthExpenses: 0, monthNet: 0 });
   } finally {

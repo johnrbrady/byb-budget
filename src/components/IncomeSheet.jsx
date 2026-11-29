@@ -24,7 +24,7 @@ import { AddIncomeFlow } from "./AddIncomeFlow.jsx";
 // box.
 const FLOW_IN_SHEET = { background: "transparent", border: "none", boxShadow: "none", padding: 0, marginBottom: 0 };
 
-export function IncomeSheet({ categories, recurring, unallocatedBalance, onSubmit, onClose, styles }) {
+export function IncomeSheet({ categories, recurring, unallocatedBalance, onSubmit, onClose, styles, initialEnvelopeId }) {
   return (
     <Sheet title="Add income" onClose={onClose} styles={styles} testId="income-sheet">
       <AddIncomeFlow
@@ -35,6 +35,7 @@ export function IncomeSheet({ categories, recurring, unallocatedBalance, onSubmi
         onCancel={onClose}
         styles={styles}
         style={FLOW_IN_SHEET}
+        initialEnvelopeId={initialEnvelopeId}
       />
     </Sheet>
   );

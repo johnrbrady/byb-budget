@@ -91,10 +91,13 @@ export const DEFAULT_CATEGORIES = [
 
 export const VIEW_ORDER = ["dashboard", "transactions", "categories", "recurring", "reports"];
 
+// One set of names, used by the tabs, the headings and the welcome guide
+// alike (F-35, John's choice 2026-11-21). They used to disagree: the tabs said
+// Home/Recent/Env/Bills while the headings said Dashboard/Recurring.
 export const VIEW_TITLES = {
-  dashboard: "Dashboard",
+  dashboard: "Home",
   transactions: "Transactions",
   categories: "Envelopes",
-  recurring: "Recurring",
+  recurring: "Bills",
   reports: "Reports",
 };

@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img" aria-label="BYB!">
-  <title>BYB!</title>
-  <g transform="translate(8,6.775) scale(0.7)">
-    <rect fill="#B8D4AE" x="20" y="20" width="80" height="15" rx="7.5"/>
-    <rect fill="#7FB069" x="28" y="41" width="64" height="15" rx="7.5"/>
-    <rect fill="#7FB069" x="37" y="62" width="46" height="15" rx="7.5"/>
-    <path fill="none" stroke="#5F8A4F" stroke-width="15" stroke-linecap="round" d="M 12 48 A 48 48 0 0 0 108 48"/>
-  </g>
-</svg>

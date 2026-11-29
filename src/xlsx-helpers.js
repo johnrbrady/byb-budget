@@ -138,12 +138,12 @@ export async function importFromXlsx(file, { categories, users }) {
 
     if (imported.rounded) rounded++;
     added.push({
-      id: r.id || (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random().toString(36).slice(2, 10)),
+      id: r.id ? String(r.id) : (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random().toString(36).slice(2, 10)),
       date: String(date),
       amount,
       type,
       categoryId,
-      description: r.description || "",
+      description: String(r.description ?? ""),
       isRecurring: String(r.isRecurring || "").toLowerCase() === "yes",
       recurringId: null,
       addedBy,

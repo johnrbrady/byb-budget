@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { DEFAULT_USERS, DEFAULT_CATEGORIES, INCIDENTALS_CAT, SAVINGS_CAT, VIEW_ORDER } from "./lib/constants.js";
-import { uid, fmtAUD, monthKey, todayISO, dayOfMonth, genMonthRange } from "./lib/utils.js";
+import { uid, fmtAUD, monthKey, todayISO, dayOfMonth, genMonthRange, setHouseholdSettings } from "./lib/utils.js";
 import { MONEY_SCALE, parseImportedAUDToCents, reconcileEntryToDollars, toCentsDocument, toDollarsDocument } from "../money-schema.js";
-import { applyTxEffect, saveTransactionEffect, envelopeFillPlan, applyEnvelopeFill, removeEnvelope, reconcileLedger, applyOpeningBalances, applyResetBalances, applySetUnallocated, householdTotal } from "./lib/money.js";
+import { applyTxEffect, saveTransactionEffect, envelopeFillPlan, applyEnvelopeFill, fillNeed, fillAllPlan, removeEnvelope, reconcileLedger, applyOpeningBalances, applyResetBalances, applySetUnallocated, householdTotal } from "./lib/money.js";
 import { buildStyles } from "./styles/buildStyles.js";
 import { useIsMobile } from "./hooks/useIsMobile.js";
 import { useSwipeNavigation } from "./hooks/useSwipeNavigation.js";
@@ -27,13 +27,33 @@ const INCOME_COLOURS = ["#A0B894", "#8FA876", "#6B9559", "#7FB069", "#5F8A4F"];
 // is here rather than lower.
 const UNALLOCATED_CONFIRM_AT = 10_000;
 
-export default function BudgetApp({ onImport, onExport, onSave, onReload, initialData } = {}) {
+// Where the user was, kept for the browser session so a quiet reload (another
+// person saved; F-04) or a sign-back-in puts them back on the same screen,
+// month and filters instead of on Home.
+const UI_KEY = "byb_ui";
+const readUi = () => { try { return JSON.parse(sessionStorage.getItem(UI_KEY) || "null") || {}; } catch { return {}; } };
+const writeUi = (ui) => { try { sessionStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch { /* private mode */ } };
+
+// With nothing chosen on this device, follow the phone's own light/dark
+// setting (F-36) instead of always starting light.
+const initialTheme = () => {
+  try {
+    const saved = localStorage.getItem("byb_theme");
+    if (saved) return saved;
+    return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  } catch { return "light"; }
+};
+
+export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlushPending, onCheckForNewer, initialData } = {}) {
   // The production API returns integer cents. Legacy-shaped data is still
   // accepted at this boundary for old exports and the frozen regression suite;
   // it is converted once before any domain arithmetic and converted back only
   // when calling a legacy-shaped onSave consumer.
   const legacyInput = !!initialData && initialData.moneyScale !== MONEY_SCALE;
   const sourceData = legacyInput ? toCentsDocument(initialData, { rejectUnexpected: false }) : initialData;
+  // Currency, locale and time zone are the household's, set before anything is
+  // formatted or dated. Changed only by an owner or admin (server-enforced).
+  setHouseholdSettings(sourceData?.settings);
   const initUsers = sourceData?.users?.length ? sourceData.users : DEFAULT_USERS;
   // Normalise categories: add envelope fields if missing (backward-compat migration)
   const rawCats = (sourceData?.categories?.length ? sourceData.categories : DEFAULT_CATEGORIES).map((c) => ({
@@ -96,9 +116,10 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
     }
     return [];
   });
-  const [view, setView] = useState("dashboard");
+  const remembered = readUi();
+  const [view, setView] = useState(() => (VIEW_ORDER.includes(remembered.view) ? remembered.view : "dashboard"));
   const [viewAnim, setViewAnim] = useState(""); // "", "left", "right"
-  const [theme, setTheme] = useState(() => localStorage.getItem("byb_theme") || "light");
+  const [theme, setTheme] = useState(initialTheme);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Welcome modal — the flag lives on the user record server-side and follows
@@ -118,11 +139,11 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
     const user = initUsers.find((u) => u.id === userId);
     return user?.name === "User 1";
   });
-  const [activeMonth, setActiveMonth] = useState(todayISO().slice(0, 7));
+  const [activeMonth, setActiveMonth] = useState(() => (/^\d{4}-\d{2}$/.test(remembered.activeMonth || "") ? remembered.activeMonth : todayISO().slice(0, 7)));
   // `start`/`end` are the Transactions view's optional explicit date range. Blank
   // means "no range", which leaves the list on the global month — or on a single
   // envelope's whole history, when one is selected.
-  const [txFilters, setTxFilters] = useState({ type: "all", categoryId: "all", addedBy: "all", search: "", start: "", end: "" });
+  const [txFilters, setTxFilters] = useState(() => ({ type: "all", categoryId: "all", addedBy: "all", search: "", start: "", end: "", ...(remembered.txFilters || {}) }));
   const [reportRange, setReportRange] = useState({ start: todayISO().slice(0, 4) + "-01-01", end: todayISO() });
   const [editingTx, setEditingTx] = useState(null);
   const [txFormOpen, setTxFormOpen] = useState(false);
@@ -132,7 +153,29 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
   const [editingRule, setEditingRule] = useState(null);
   const [ruleFormOpen, setRuleFormOpen] = useState(false);
   const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
   const isMobile = useIsMobile();
+
+  useEffect(() => { writeUi({ view, activeMonth, txFilters }); }, [view, activeMonth, txFilters]);
+
+  // "Today" moves on while the app sits open overnight (F-21). When the app
+  // comes back into view on a new day, the report range that ended "today"
+  // follows it, and so does the active month if it was the current one.
+  const [today, setToday] = useState(todayISO);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = todayISO();
+      setToday((prev) => {
+        if (prev === now) return prev;
+        setReportRange((r) => (r.end === prev ? { ...r, end: now } : r));
+        setActiveMonth((m) => (m === prev.slice(0, 7) ? now.slice(0, 7) : m));
+        return now;
+      });
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 
   // Theme variables for the global stylesheet.
   //
@@ -240,7 +283,21 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
     await onReload?.();
   };
 
+  // Sign out waits for any change still on its way to the server (F-20), and
+  // asks before throwing one away.
   const handleLogout = async () => {
+    if (onFlushPending) {
+      const saved = await onFlushPending();
+      if (!saved) {
+        const ok = await askConfirm({
+          title: "Sign out without saving?",
+          message: "Your latest change has not reached the server yet. If you sign out now it will be lost.",
+          confirmLabel: "Sign out anyway",
+          danger: true,
+        });
+        if (!ok) return;
+      }
+    }
     try {
       await fetch("/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${authToken}` } });
     } catch { /* ignore network errors on logout */ }
@@ -255,16 +312,20 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
     return <LoginPage onLogin={handleLogin} />;
   }
 
+  // A toast that reports amounts stays long enough to read (F-16); tapping it
+  // dismisses it early.
   const showToast = (msg) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 2400);
+    const hold = /[$€£¥]|\d/.test(String(msg)) ? 5000 : 2400;
+    clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), hold);
   };
 
   const persist = (patch) => {
     const nextCategories = patch.categories || categories;
     const nextBudgetHistory = captureBudgetMonth(budgetHistory, nextCategories, todayISO().slice(0, 7));
     setBudgetHistory(nextBudgetHistory);
-    const document = { transactions, categories, recurring, users, unallocatedBalance, assets, transfers, reconcileLog, adjustments, budgetHistory: nextBudgetHistory, ...patch, moneyScale: MONEY_SCALE };
+    const document = { transactions, categories, recurring, users, unallocatedBalance, assets, transfers, reconcileLog, adjustments, budgetHistory: nextBudgetHistory, ...(sourceData?.settings ? { settings: sourceData.settings } : {}), ...patch, moneyScale: MONEY_SCALE };
     onSave?.(legacyInput ? toDollarsDocument(document) : document);
   };
 
@@ -338,17 +399,22 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
     if (allocationMode === "split") {
       allocations = splits.filter((s) => s.amount > 0);
     } else if (allocationMode === "fill") {
-      let remaining = Math.max(0, unallocatedBalance + amount);
-      const expCats = newCats.filter((c) => c.type === "expense" && (c.baseAmount || 0) > 0);
-      for (const c of expCats) {
-        const base = c.baseAmount || 0;
-        const need = c.isAccumulating ? base : Math.max(0, base - (c.envelopeBalance || 0));
+      // The income itself fills envelopes first, up to its own amount and no
+      // further: an income can never record more allocations than it brought in,
+      // and the server checks that rule on every start (F-01). Whatever the
+      // envelopes still need afterwards is topped up from money already in
+      // Unallocated, as separate recorded fills, and only while Unallocated has
+      // it — this path never takes Unallocated below zero.
+      let remaining = amount;
+      for (const c of newCats) {
+        if (c.type !== "expense") continue;
+        const need = fillNeed(c);
         const used = Math.min(need, remaining);
         if (used > 0) allocations.push({ catId: c.id, amount: used });
         remaining -= used;
+        if (remaining <= 0) break;
       }
     }
-
     const tx = {
       id: uid(),
       date: date || todayISO(),
@@ -363,13 +429,34 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
       createdAt: new Date().toISOString(),
     };
 
-    const next = applyTxEffect({ categories: newCats, unallocatedBalance }, tx, 1);
+    let next = applyTxEffect({ categories: newCats, unallocatedBalance }, tx, 1);
+    let newTransfers = transfers;
+    let topUp = 0;
+    if (allocationMode === "fill") {
+      // Top up from what was already unallocated before this income.
+      let available = Math.max(0, unallocatedBalance);
+      const fills = [];
+      for (const c of next.categories) {
+        if (available <= 0) break;
+        if (c.type !== "expense") continue;
+        const allocatedHere = allocations.find((al) => al.catId === c.id)?.amount || 0;
+        const original = newCats.find((x) => x.id === c.id);
+        const stillNeeds = fillNeed(original) - allocatedHere;
+        const use = Math.min(Math.max(0, stillNeeds), available);
+        if (use <= 0) continue;
+        next = applyEnvelopeFill(next, c.id, use);
+        available -= use;
+        topUp += use;
+        fills.push(fillRecord(c.id, use));
+      }
+      if (fills.length) { newTransfers = [...fills, ...transfers]; setTransfers(newTransfers); }
+    }
     const newTx = [tx, ...transactions];
     setTransactions(newTx);
-    commitLedger(next, { transactions: newTx });
+    commitLedger(next, newTransfers === transfers ? { transactions: newTx } : { transactions: newTx, transfers: newTransfers });
 
     const allocated = allocations.reduce((s, a) => s + a.amount, 0);
-    if (allocationMode === "fill") showToast(`${fmtAUD(amount)} logged · ${fmtAUD(allocated)} into envelopes`);
+    if (allocationMode === "fill") showToast(`${fmtAUD(amount)} logged · ${fmtAUD(allocated + topUp)} into envelopes${topUp > 0 ? ` (${fmtAUD(topUp)} from Unallocated)` : ""}`);
     else if (allocationMode === "split") showToast(`${fmtAUD(amount)} logged · ${allocations.length} envelope${allocations.length === 1 ? "" : "s"} topped up`);
     else showToast(`${fmtAUD(amount)} added to Unallocated`);
   };
@@ -379,6 +466,14 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
   // the fill-everything path below does it: the money is not there, and pushing
   // unallocated negative without saying so is how a household ends up budgeting
   // against money it does not have.
+  // A fill is recorded as a transfer from Unallocated, so an envelope's history
+  // can show where its money came from (F-14). Fills never move money between
+  // envelopes; that is reconcile's job.
+  const fillRecord = (toId, amount) => ({
+    id: uid(), date: todayISO(), fromId: "unallocated", toId, amount, kind: "fill",
+    description: "", userId: activeUserId, createdAt: new Date().toISOString(),
+  });
+
   const fillEnvelope = async (catId) => {
     const { cat, base, amount, shortfall } = envelopeFillPlan(ledger(), catId);
     if (!cat || base <= 0) { showToast("Set a base amount first"); return; }
@@ -391,8 +486,11 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
       });
       if (!ok) return;
     }
-    commitLedger(applyEnvelopeFill(ledger(), catId, amount));
-    showToast(`Filled ${cat.name} with ${fmtAUD(amount)}`);
+    const newTransfers = [fillRecord(catId, amount), ...transfers];
+    setTransfers(newTransfers);
+    commitLedger(applyEnvelopeFill(ledger(), catId, amount), { transfers: newTransfers });
+    const owed = Math.max(0, -(cat.envelopeBalance || 0));
+    showToast(`Filled ${cat.name} with ${fmtAUD(amount)}${owed > 0 ? ` · ${fmtAUD(owed)} carried over from last month` : ""}`);
   };
 
   // A manual transfer moves money the user has already decided about, so it does
@@ -425,53 +523,47 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
     return true;
   };
 
-  // Combined: log multiple income transactions + fill all envelopes in one step
-  const fillAllWithMultipleIncome = async (sources) => {
-    // sources = [{ catId, amount }, ...]
+  // Combined: log multiple income transactions + fill all envelopes in one step.
+  //
+  // Each envelope gets its base minus what it still owes (fillNeed): an
+  // overspent envelope carries its red into the new month rather than having it
+  // wiped, and an envelope holding more than its base is left alone — it is
+  // never reduced (F-13). The money comes from Unallocated, which includes the
+  // income logged here. If that is not enough, the user is told by how much
+  // Unallocated will go below zero and asked first.
+  const fillAllWithMultipleIncome = async (sources, date) => {
     const validSources = sources.filter(({ amount }) => amount > 0);
     if (validSources.length === 0) { showToast("Enter at least one income amount"); return; }
-
     const totalIncome = validSources.reduce((s, { amount }) => s + amount, 0);
+    const when = date || todayISO();
 
-    // Pre-check: calculate net draw on existing unallocated (hard reset: non-savings → base, savings → +base)
-    const expCats = categories.filter((c) => c.type === "expense" && (c.baseAmount || 0) > 0);
-    const totalFillNeeded = expCats.reduce((s, c) => {
-      const base = c.baseAmount || 0;
-      return s + (c.isAccumulating ? base : (base - (c.envelopeBalance || 0)));
-    }, 0);
-    const netDraw = totalFillNeeded - totalIncome;
-    if (netDraw > 0) {
+    let next = ledger();
+    const newIncomeTxs = validSources.map(({ catId, amount }) => {
+      const incomeTx = { id: uid(), date: when, amount, type: "income", categoryId: catId, description: "Income fill", isRecurring: false, recurringId: null, allocations: [], addedBy: activeUserId, createdAt: new Date().toISOString() };
+      next = applyTxEffect(next, incomeTx, 1);
+      return incomeTx;
+    });
+
+    const plan = fillAllPlan(next);
+    const owed = next.categories
+      .filter((c) => c.type === "expense" && !c.isAccumulating && (c.baseAmount || 0) > 0 && (c.envelopeBalance || 0) < 0)
+      .reduce((s, c) => s - (c.envelopeBalance || 0), 0);
+    if (plan.shortfall > 0) {
       const ok = await askConfirm({
-        title: "Top up from Unallocated?",
-        message: `Filling all envelopes will draw ${fmtAUD(netDraw)} from your existing unallocated balance (${fmtAUD(unallocatedBalance)} available).`,
-        confirmLabel: "Fill envelopes",
+        title: "Not enough to fill everything",
+        message: `Filling every envelope needs ${fmtAUD(plan.totalNeeded)}. You have ${fmtAUD(Math.max(0, next.unallocatedBalance))} including this income, so Unallocated will go ${fmtAUD(plan.shortfall)} below zero.`,
+        confirmLabel: "Fill anyway",
       });
       if (!ok) return;
     }
 
-    let next = ledger();
-    const newIncomeTxs = [];
-    validSources.forEach(({ catId, amount }) => {
-      const incomeTx = { id: uid(), date: todayISO(), amount, type: "income", categoryId: catId, description: "Income fill", isRecurring: false, recurringId: null, allocations: [], addedBy: activeUserId, createdAt: new Date().toISOString() };
-      newIncomeTxs.push(incomeTx);
-      next = applyTxEffect(next, incomeTx, 1);
-    });
-    let newCats = next.categories;
-    let newUnalloc = next.unallocatedBalance;
-
-    // Hard reset: non-savings → set balance to exactly base; savings → add base
-    const fillMap = {};
-    expCats.forEach((c) => {
-      const base = c.baseAmount || 0;
-      fillMap[c.id] = c.isAccumulating ? base : (base - (c.envelopeBalance || 0));
-    });
-    newCats = newCats.map((c) => fillMap[c.id] != null ? { ...c, envelopeBalance: (c.envelopeBalance || 0) + fillMap[c.id] } : c);
-    newUnalloc = newUnalloc - Object.values(fillMap).reduce((s, a) => s + a, 0);
-
+    const fills = plan.moves.map((m) => ({ ...fillRecord(m.toId, m.amount), date: when }));
+    const newTransfers = [...fills, ...transfers];
     const newTx = [...newIncomeTxs, ...transactions];
     setTransactions(newTx);
-    commitLedger({ categories: newCats, unallocatedBalance: newUnalloc }, { transactions: newTx });
-    showToast(`${fmtAUD(totalIncome)} income logged · envelopes filled`);
+    setTransfers(newTransfers);
+    commitLedger(plan.ledger, { transactions: newTx, transfers: newTransfers });
+    showToast(`${fmtAUD(totalIncome)} income logged · ${fmtAUD(plan.totalNeeded)} into envelopes${owed > 0 ? ` · ${fmtAUD(owed)} carried over from last month` : ""}`);
   };
 
   // First-time wizard: bulk set base amounts, then ask whether the household
@@ -539,7 +631,7 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
     const hasActivity = nonSavings.some((c) => (c.envelopeBalance || 0) !== 0);
     if (!hasActivity) { showToast("Nothing to reconcile"); return; }
 
-    const { ledger: next, movements, pooled: totalPooled, toppedUp, returned } = reconcileLedger(ledger());
+    const { ledger: next, movements, pooled: totalPooled, toppedUp, returned, fromUnallocated } = reconcileLedger(ledger());
 
     // Record the reconcile in the log.
     //
@@ -557,6 +649,8 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
       pooled: totalPooled,
       toppedUp,
       returned,
+      fromUnallocated,
+      unallocatedBefore: unallocatedBalance,
       movements,
     };
     const newLog = [entry, ...reconcileLog].slice(0, 120); // keep last 120 runs
@@ -573,8 +667,48 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
 
     let msg = `${fmtAUD(totalPooled)} redistributed`;
     if (toppedUp > 0) msg += ` · ${toppedUp} envelope${toppedUp !== 1 ? "s" : ""} topped up`;
+    if (fromUnallocated > 0) msg += ` · ${fmtAUD(fromUnallocated)} from unallocated`;
     if (returned > 0) msg += ` · ${fmtAUD(returned)} returned to unallocated`;
     showToast(msg);
+  };
+
+  // What a reconcile would do, without doing it — for the confirmation.
+  const reconcilePreview = () => {
+    const r = reconcileLedger(ledger());
+    const stillOwed = r.ledger.categories
+      .filter((c) => c.type === "expense" && !c.isAccumulating && (c.envelopeBalance || 0) < 0)
+      .reduce((s, c) => s - (c.envelopeBalance || 0), 0);
+    return { ...r, stillOwed };
+  };
+
+  // Undo the most recent reconcile (F-18). Only while nothing has touched the
+  // envelopes it moved since: every movement's envelope must still hold the
+  // `after` it recorded, and unallocated what the reconcile left it at. Then
+  // each movement is reversed exactly and the entry is marked undone, not
+  // deleted, so the log still shows that it happened.
+  const canUndoReconcile = (entry) => {
+    if (!entry || entry.undoneAt || entry.id !== reconcileLog[0]?.id) return false;
+    if (!Array.isArray(entry.movements) || typeof entry.unallocatedBefore !== "number") return false;
+    const net = (entry.returned || 0) - (entry.fromUnallocated || 0);
+    if (unallocatedBalance !== entry.unallocatedBefore + net) return false;
+    return entry.movements.every((m) => categoriesById[m.catId] && (categoriesById[m.catId].envelopeBalance || 0) === m.after);
+  };
+
+  const undoReconcile = async (entryId) => {
+    const entry = reconcileLog.find((e) => e.id === entryId);
+    if (!canUndoReconcile(entry)) { showToast("This reconcile can no longer be undone"); return; }
+    const ok = await askConfirm({
+      title: "Undo this reconcile?",
+      message: `Every envelope goes back to what it held before, and Unallocated goes back to ${fmtAUD(entry.unallocatedBefore)}.`,
+      confirmLabel: "Undo reconcile",
+    });
+    if (!ok) return;
+    const byId = Object.fromEntries(entry.movements.map((m) => [m.catId, m]));
+    const newCats = categories.map((c) => (byId[c.id] ? { ...c, envelopeBalance: byId[c.id].before } : c));
+    const newLog = reconcileLog.map((e) => (e.id === entryId ? { ...e, undoneAt: new Date().toISOString(), undoneBy: activeUserId } : e));
+    setReconcileLog(newLog);
+    commitLedger({ categories: newCats, unallocatedBalance: entry.unallocatedBefore }, { reconcileLog: newLog });
+    showToast("Reconcile undone");
   };
 
   // Wipe every balance. Starting over is a legitimate thing to want, so this is
@@ -679,31 +813,53 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
         ? `\n\nThis envelope is overdrawn by ${fmtAUD(-balance)}. That shortfall comes out of Unallocated, taking it to ${fmtAUD(unallocatedBalance + balance)}.`
         : "";
 
+    // Where this category's rows go. An expense envelope's rows go to Household
+    // Incidentals, as they always have. An income source's rows must stay
+    // income, so they go to another income source — never to a spending
+    // envelope, where they would be income filed as spending (F-12). With no
+    // other source, an "Other income" source is created for them.
+    const isIncome = cat.type === "income";
+    let workingCats = categories;
+    let targetId = INCIDENTALS_CAT.id;
+    let targetName = "Household Incidentals";
+    if (isIncome) {
+      const other = categories.find((c) => c.type === "income" && c.id !== id);
+      if (other) { targetId = other.id; targetName = other.name; }
+      else {
+        const created = { id: uid(), name: "Other income", type: "income", colour: INCOME_COLOURS[0], monthlyBudget: null };
+        workingCats = [...categories, created];
+        targetId = created.id; targetName = created.name;
+      }
+    } else if (!categories.some((c) => c.id === INCIDENTALS_CAT.id)) {
+      workingCats = [...categories, INCIDENTALS_CAT];
+    }
+
     const confirmed = await askConfirm({
       title: `Delete "${cat.name}"?`,
       message: total > 0
-        ? `${total} item(s) reference this envelope (${txCount} transaction(s), ${ruleCount} recurring rule(s)). They will be reassigned to "Household Incidentals".${moneyNote}`
+        ? `${total} item(s) use this ${isIncome ? "income source" : "envelope"} (${txCount} transaction(s), ${ruleCount} recurring rule(s)). They will be moved to "${targetName}".${moneyNote}`
         : `This cannot be undone.${moneyNote}`,
-      confirmLabel: total > 0 ? "Delete & reassign" : "Delete",
+      confirmLabel: total > 0 ? "Delete & move" : "Delete",
       danger: true,
     });
     if (!confirmed) return;
 
-    if (total > 0) {
-      // Ensure Incidentals exists in categories
-      const hasIncidentals = categories.some((c) => c.id === INCIDENTALS_CAT.id);
-      const catsWithIncidentals = hasIncidentals ? categories : [...categories, INCIDENTALS_CAT];
-      const newTx = transactions.map((t) => t.categoryId === id ? { ...t, categoryId: INCIDENTALS_CAT.id } : t);
-      const newRecurring = recurring.map((r) => r.categoryId === id ? { ...r, categoryId: INCIDENTALS_CAT.id } : r);
-      const { ledger: next } = removeEnvelope({ categories: catsWithIncidentals, unallocatedBalance }, id);
-      setTransactions(newTx); setRecurring(newRecurring);
-      commitLedger(next, { transactions: newTx, recurring: newRecurring });
-      showToast(`Deleted "${cat.name}" · ${total} item(s) moved to Incidentals`);
-    } else {
-      const { ledger: next } = removeEnvelope(ledger(), id);
-      commitLedger(next);
-      showToast("Category deleted");
-    }
+    // Incomes that put money straight into this envelope keep no allocation to
+    // it: the envelope's balance goes to Unallocated below, so an allocation
+    // left behind would be reversed against Unallocated a second time if that
+    // income were later edited or deleted (F-12).
+    const newTx = transactions.map((t) => {
+      let next = t.categoryId === id ? { ...t, categoryId: targetId } : t;
+      if (Array.isArray(next.allocations) && next.allocations.some((al) => al.catId === id)) {
+        next = { ...next, allocations: next.allocations.filter((al) => al.catId !== id) };
+      }
+      return next;
+    });
+    const newRecurring = recurring.map((r) => (r.categoryId === id ? { ...r, categoryId: targetId } : r));
+    const { ledger: next } = removeEnvelope({ categories: workingCats, unallocatedBalance }, id);
+    setTransactions(newTx); setRecurring(newRecurring);
+    commitLedger(next, { transactions: newTx, recurring: newRecurring });
+    showToast(total > 0 ? `Deleted "${cat.name}" · ${total} item(s) moved to ${targetName}` : "Category deleted");
   };
 
   const saveRule = (incoming) => {
@@ -817,9 +973,13 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
         skipped++;
         continue;
       }
+      // Only fields the server accepts, and ids/text as strings: a spreadsheet
+      // cell holding 42 arrives as a number, and the server now refuses a save
+      // with an unknown field or a numeric id (F-02). Copying the whole row used
+      // to carry any extra column straight into the budget file.
+      const rawId = raw.id === undefined || raw.id === null ? "" : String(raw.id);
       const transaction = {
-        ...raw,
-        id: raw.id && !existingIds.has(raw.id) ? raw.id : uid(),
+        id: rawId && rawId.length <= 100 && !existingIds.has(rawId) ? rawId : uid(),
         date,
         amount,
         type,
@@ -829,8 +989,8 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
         recurringId: null,
         allocations: [],
         imported: true,
-        addedBy: raw.addedBy || activeUserId,
-        createdAt: raw.createdAt || new Date().toISOString(),
+        addedBy: raw.addedBy ? String(raw.addedBy) : activeUserId,
+        createdAt: typeof raw.createdAt === "string" && raw.createdAt ? raw.createdAt : new Date().toISOString(),
       };
       if (!meta.preDeduped) {
         const fingerprint = transactionFingerprint(transaction);
@@ -874,12 +1034,12 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
           const imported = parseImportedAUDToCents(Math.abs(Number(t.amount)));
           if (imported.rounded) rounded++;
           return ({
-          id: t.id || uid(),
-          date: t.date,
+          id: t.id ? String(t.id) : uid(),
+          date: String(t.date),
           amount: imported.cents,
           type: t.type === "income" ? "income" : "expense",
           categoryId: t.categoryId || (t.type === "income" ? incomeCatId : expenseCatId),
-          description: t.description || "",
+          description: String(t.description ?? ""),
           isRecurring: false,
           recurringId: null,
           allocations: [],
@@ -914,7 +1074,10 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
     setUsers((prev) => prev.map((u) => u.id === activeUserId ? { ...u, hasSeenWelcome: true } : u));
   };
 
-  const runningBalance = transactions.reduce((s, t) => s + (t.type === "income" ? t.amount : -t.amount), 0);
+  // Everything the household holds: envelopes plus unallocated. It used to be
+  // income minus spending, which ignored opening balances, resets and manual
+  // corrections and so disagreed with the figure on Home (F-21).
+  const runningBalance = householdTotal(ledger());
   const lastUpdated = transactions.reduce((max, t) => (t.createdAt > max ? t.createdAt : max), "");
 
   const todayMo = todayISO().slice(0, 7);
@@ -967,6 +1130,10 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
                   onFillSingleEnvelope={fillEnvelope}
                   incomeFlowOpen={incomeFlowOpen}
                   setIncomeFlowOpen={setIncomeFlowOpen}
+                  reconcilePreview={reconcilePreview}
+                  dueBills={recurring.filter((r) => r.nextDueDate <= today)}
+                  onPostDue={postDueRecurrences}
+                  householdTotal={runningBalance}
                 />
               )}
               {view === "transactions" && (
@@ -993,6 +1160,7 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
                   unallocatedBalance={unallocatedBalance}
                   recurring={recurring}
                   reconcileLog={reconcileLog}
+                  transfers={transfers}
                   styles={styles}
                 />
               )}
@@ -1046,6 +1214,8 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
                   onDeleteAsset={deleteAsset}
                   transfers={transfers}
                   reconcileLog={reconcileLog}
+                  canUndoReconcile={canUndoReconcile}
+                  onUndoReconcile={undoReconcile}
                   adjustments={adjustments}
                   unallocatedBalance={unallocatedBalance}
                   onSetUnallocated={setUnallocatedManually}
@@ -1062,8 +1232,8 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
           </div>
         </div>
         <div style={styles.footer}>
-          <span>Running balance: <strong style={{ color: runningBalance >= 0 ? "var(--byb-ok)" : "var(--byb-over)" }} data-testid="running-balance">{fmtAUD(runningBalance)}</strong></span>
-          <span style={{ fontSize: 11, color: styles.textMuted, textAlign: "center" }}>BYB! is for personal use only — not financial advice. Use at your own risk.</span>
+          <span>Total held: <strong style={{ color: runningBalance >= 0 ? "var(--byb-ok)" : "var(--byb-over)" }} data-testid="running-balance">{fmtAUD(runningBalance)}</strong></span>
+          <span style={{ fontSize: "var(--byb-text-xs)", color: styles.textMuted, textAlign: "center" }}>BYB! is for personal use only — not financial advice. Use at your own risk.</span>
           <span>Active: {activeUser?.name}{lastUpdated ? ` · last updated ${lastUpdated.slice(0, 10)}` : ""}</span>
         </div>
       </div>
@@ -1079,6 +1249,9 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
           activeUserId={activeUserId}
           onShowWelcome={() => { setSettingsOpen(false); setWelcomeOpen(true); }}
           onResetBalances={resetAllBalances}
+          onLogout={() => { setSettingsOpen(false); handleLogout(); }}
+          onFlushPending={onFlushPending}
+          onHouseholdChanged={() => { setSettingsOpen(false); onCheckForNewer?.(); }}
           onClose={() => setSettingsOpen(false)}
           styles={styles}
         />
@@ -1103,7 +1276,7 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, initia
         <WelcomeModal onClose={closeWelcome} styles={styles} />
       )}
       <ConfirmHost styles={styles} />
-      {toast && <div className="byb-toast" style={styles.toast} data-testid="toast">{toast}</div>}
+      {toast && <div className="byb-toast" style={{ ...styles.toast, cursor: "pointer" }} data-testid="toast" role="status" onClick={() => setToast(null)}>{toast}</div>}
     </div>
   );
 }

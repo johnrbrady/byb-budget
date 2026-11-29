@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from "react";
 import { PALETTE } from "../lib/constants.js";
 import { centsToInput, fmtAUD, parseAUDToCents, todayISO } from "../lib/utils.js";
+import { fillNeed } from "../lib/money.js";
 import { IconPlus, IconCheck, IconZap, IconWallet, IconEnvelope } from "./Icons.jsx";
 
 // Unified "Add Income" flow — one place to log money coming in, from any
@@ -17,7 +18,7 @@ import { IconPlus, IconCheck, IconZap, IconWallet, IconEnvelope } from "./Icons.
 // bottom sheet without a second copy of it existing. Nothing below it reads
 // `style`; the allocation logic it composes (DEF-004) is untouched by it.
 
-export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSubmit, onCancel, styles, style }) {
+export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSubmit, onCancel, styles, style, initialEnvelopeId }) {
   const mobile = styles.isMobile;
   const incomeCats = categories.filter((c) => c.type === "income");
   const expenseCats = categories.filter((c) => c.type === "expense");
@@ -28,11 +29,18 @@ export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSub
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(todayISO());
   const [description, setDescription] = useState("");
-  const [allocationMode, setAllocationMode] = useState("unallocated");
-  const [splits, setSplits] = useState([{ catId: expenseCats[0]?.id || "", amount: "" }]);
+  // Opened from an envelope's "Add income here": that envelope is already
+  // chosen, so the user does not have to find it again (F-16).
+  const [allocationMode, setAllocationMode] = useState(initialEnvelopeId ? "split" : "unallocated");
+  const [splits, setSplits] = useState([{ catId: initialEnvelopeId || expenseCats[0]?.id || "", amount: "" }]);
 
   const parseInput = (value) => { try { return parseAUDToCents(value); } catch { return null; } };
   const parsedAmount = parseInput(amount) || 0;
+  // Say why Save does nothing instead of leaving the user guessing (F-22).
+  let amountProblem = "";
+  if (amount.trim() !== "") {
+    try { parseAUDToCents(amount); } catch (e) { amountProblem = /no cents/.test(e.message) ? e.message : "Enter an amount like 12.50"; }
+  }
 
   // Recurring shortcut for the selected source
   const recurringAmt = useMemo(() => {
@@ -43,11 +51,24 @@ export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSub
 
   // What a fill would do with this amount
   const fillPreview = useMemo(() => {
-    const need = expenseCats
-      .filter((c) => (c.baseAmount || 0) > 0)
-      .reduce((s, c) => s + (c.isAccumulating ? (c.baseAmount || 0) : Math.max(0, (c.baseAmount || 0) - (c.envelopeBalance || 0))), 0);
-    return need;
+    return expenseCats.reduce((s, c) => s + fillNeed(c), 0);
   }, [expenseCats]);
+
+  // What "Fill envelopes" will do with this amount, in plain words (F-01, F-16).
+  // The income fills first; any gap comes from what is already unallocated,
+  // and only as far as that goes.
+  let fillSentence = `Envelopes need ${fmtAUD(fillPreview)} this month`;
+  if (parsedAmount > 0) {
+    if (parsedAmount >= fillPreview) {
+      fillSentence = `Needs ${fmtAUD(fillPreview)}. ${fmtAUD(parsedAmount - fillPreview)} left over goes to Unallocated.`;
+    } else {
+      const short = fillPreview - parsedAmount;
+      const fromUnalloc = Math.min(short, Math.max(0, unallocatedBalance));
+      fillSentence = fromUnalloc >= short
+        ? `Needs ${fmtAUD(fillPreview)}. This covers ${fmtAUD(parsedAmount)}; ${fmtAUD(short)} more comes from Unallocated.`
+        : `Needs ${fmtAUD(fillPreview)}. You're adding ${fmtAUD(parsedAmount)}${fromUnalloc > 0 ? ` and ${fmtAUD(fromUnalloc)} comes from Unallocated` : ""}: ${fmtAUD(short - fromUnalloc)} short.`;
+    }
+  }
 
   const parsedSplits = splits.map((row) => ({ ...row, amount: parseInput(row.amount) }));
   const splitTotal = parsedSplits.reduce((s, row) => s + (row.amount || 0), 0);
@@ -74,12 +95,12 @@ export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSub
     });
   };
 
-  const stepLabel = { fontSize: 11, fontWeight: 700, color: styles.textMuted, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 8 };
+  const stepLabel = { fontSize: "var(--byb-text-xs)", fontWeight: 700, color: styles.textMuted, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 8 };
   const chip = (active) => ({
     padding: "9px 14px", borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: "pointer",
     border: `2px solid ${active ? PALETTE.primary : styles.border}`,
     background: active ? "var(--byb-primary-tint)" : "transparent",
-    color: active ? PALETTE.primaryDeep : styles.text,
+    color: styles.text,
     display: "inline-flex", alignItems: "center", gap: 6,
   });
   const allocOption = (active) => ({
@@ -129,11 +150,13 @@ export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSub
           <input
             style={styles.input} type="number" step="0.01" min="0" inputMode="decimal" placeholder="0.00"
             value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="income-amount"
+            aria-invalid={amountProblem ? "true" : undefined}
           />
+          {amountProblem && <div role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)", marginTop: 4 }}>{amountProblem}</div>}
         </div>
         {recurringAmt != null && (
           <button type="button"
-            style={{ ...styles.buttonGhost, fontSize: 12, padding: "9px 12px", borderColor: PALETTE.primary, color: PALETTE.primaryDeep, display: "inline-flex", alignItems: "center", gap: 6 }}
+            style={{ ...styles.buttonGhost, fontSize: 12, padding: "9px 12px", borderColor: PALETTE.primary, color: "var(--byb-text)", display: "inline-flex", alignItems: "center", gap: 6 }}
             onClick={() => setAmount(centsToInput(recurringAmt))}>
             <IconZap size={13} /> Stay Consistent ({fmtAUD(recurringAmt)})
           </button>
@@ -149,15 +172,15 @@ export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSub
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
         <button type="button" style={allocOption(allocationMode === "unallocated")} onClick={() => setAllocationMode("unallocated")} data-testid="alloc-unallocated">
           <span style={{ fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}><IconWallet size={14} /> Keep unallocated</span>
-          <span style={{ fontSize: 11, color: styles.textMuted }}>Decide later. Current: {fmtAUD(unallocatedBalance)}</span>
+          <span style={{ fontSize: 13, color: styles.textMuted }}>Decide later. Current: {fmtAUD(unallocatedBalance)}</span>
         </button>
         <button type="button" style={allocOption(allocationMode === "fill")} onClick={() => setAllocationMode("fill")} data-testid="alloc-fill">
           <span style={{ fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}><IconZap size={14} /> Fill envelopes</span>
-          <span style={{ fontSize: 11, color: styles.textMuted }}>Top up to monthly targets ({fmtAUD(fillPreview)} needed)</span>
+          <span style={{ fontSize: 13, color: styles.textMuted }}>{fillSentence}</span>
         </button>
         <button type="button" style={allocOption(allocationMode === "split")} onClick={() => setAllocationMode("split")} data-testid="alloc-split">
           <span style={{ fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}><IconEnvelope size={14} /> Specific envelopes</span>
-          <span style={{ fontSize: 11, color: styles.textMuted }}>Send it straight where it's needed</span>
+          <span style={{ fontSize: 13, color: styles.textMuted }}>Send it straight where it's needed</span>
         </button>
       </div>
 

@@ -1,6 +1,6 @@
 import React from "react";
 import { PALETTE } from "../lib/constants.js";
-import { fmtAUD, todayISO } from "../lib/utils.js";
+import { fmtAUD, todayISO, formatShortDate } from "../lib/utils.js";
 import { RuleForm } from "../components/forms.jsx";
 import { askConfirm } from "../components/ConfirmDialog.jsx";
 import { EmptyState } from "../components/EmptyState.jsx";
@@ -19,22 +19,24 @@ export function RecurringView({ recurring, categories, users, categoriesById, ac
     <div>
       {due.length > 0 && (
         <div className="byb-panel" style={{ ...styles.card, background: PALETTE.secondary + "44", borderColor: PALETTE.primary, display: "flex", flexDirection: mobile ? "column" : "row", justifyContent: "space-between", alignItems: mobile ? "stretch" : "center", marginBottom: 16, gap: 10 }} data-testid="due-banner">
-          <div><strong>{due.length}</strong> recurring rule(s) due. Posting catches up every missed occurrence through today.</div>
+          <div><strong>{due.length}</strong> {due.length === 1 ? "bill is" : "bills are"} due. They are not posted until you press the button. Posting catches up every missed occurrence through today.</div>
           <button style={styles.button} onClick={postDueRecurrences} data-testid="post-due">Post due transactions</button>
         </div>
       )}
       {!mobile && (
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
-          <button style={styles.button} onClick={() => { setEditingRule(null); setRuleFormOpen(true); }}>Add recurring rule</button>
+          <button style={styles.button} onClick={() => { setEditingRule(null); setRuleFormOpen(true); }}>Add bill</button>
         </div>
       )}
-      {(ruleFormOpen || editingRule) && <RuleForm rule={editingRule} categories={categories} users={users} activeUserId={activeUserId} onSave={saveRule} onCancel={() => { setRuleFormOpen(false); setEditingRule(null); }} styles={styles} />}
+      {(ruleFormOpen || editingRule) && <RuleForm rule={editingRule} categories={categories} users={users} activeUserId={activeUserId} onSave={saveRule} onCancel={() => { setRuleFormOpen(false); setEditingRule(null); }}
+        onDelete={editingRule ? async () => { const id = editingRule.id; const ok = await askConfirm({ title: "Delete this bill?", message: "Already-posted transactions are kept.", confirmLabel: "Delete", danger: true }); if (ok) { deleteRule(id); setEditingRule(null); } } : undefined}
+        styles={styles} />}
       {mobile ? (
         <>
           {!ruleFormOpen && !editingRule && (
             <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
               <button style={{ ...styles.button, flex: 1, fontSize: 15, fontWeight: 700 }} onClick={() => { setEditingRule(null); setRuleFormOpen(true); }}>
-                + Add rule
+                + Add bill
               </button>
             </div>
           )}
@@ -42,31 +44,27 @@ export function RecurringView({ recurring, categories, users, categoriesById, ac
             const cat = categoriesById[r.categoryId];
             const overdue = r.nextDueDate <= todayISO();
             return (
-              <div key={r.id} style={{ ...styles.txCard, borderLeft: overdue ? `3px solid ${PALETTE.warn}` : styles.txCard.borderLeft }} onClick={() => { setEditingRule(r); setRuleFormOpen(false); }}>
+              <div key={r.id} style={{ ...styles.txCard, borderLeft: overdue ? `3px solid var(--byb-low)` : styles.txCard.borderLeft }} onClick={() => { setEditingRule(r); setRuleFormOpen(false); }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   <span style={{ fontWeight: 600, fontSize: 15 }}>{r.label}</span>
-                  <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700, fontSize: 16, color: r.type === "income" ? "var(--byb-ok)" : styles.text }}>
+                  <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700, fontSize: 16, color: r.type === "income" ? "var(--byb-ok-text)" : styles.text }}>
                     {r.type === "income" ? "+" : "−"}{fmtAUD(r.amount)}
                   </span>
                 </div>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <span style={styles.pill(cat?.colour || "#999")}>{cat?.name || "?"}</span>
-                  <span style={{ fontSize: 11, color: styles.textMuted, textTransform: "uppercase", letterSpacing: 0.5 }}>{r.frequency}</span>
+                  <span style={{ fontSize: 13, color: styles.textMuted }}>{r.frequency}</span>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, color: styles.textMuted }}>
-                  <span>Next: {r.nextDueDate}{overdue && " · due"}</span>
-                  <button style={{ ...styles.buttonDanger, padding: "4px 10px", fontSize: 11, minHeight: "auto" }} onClick={(e) => { e.stopPropagation(); confirmDelete(r.id); }}>Del</button>
+                  <span style={overdue ? { color: "var(--byb-low-text)", fontWeight: 600 } : undefined}>{overdue ? "Due now" : `Next: ${formatShortDate(r.nextDueDate)}`}</span>
                 </div>
               </div>
             );
           })}
           {recurring.length === 0 && (
             <div style={{ ...styles.card, padding: 0 }}>
-              <EmptyState icon={IconRepeat} title="No recurring rules yet." hint="Add your regular bills and income here and BYB! posts them on their due date, so nothing sneaks up on you." styles={styles} />
+              <EmptyState icon={IconRepeat} title="No recurring rules yet." hint="Add your regular bills and income here. When one falls due, Home and this screen say so, and one tap posts it." styles={styles} />
             </div>
-          )}
-          {!ruleFormOpen && !editingRule && (
-            <button style={styles.fab} onClick={() => { setEditingRule(null); setRuleFormOpen(true); }} aria-label="Add recurring rule">+</button>
           )}
         </>
       ) : (
@@ -98,7 +96,7 @@ export function RecurringView({ recurring, categories, users, categoriesById, ac
               })}
               {recurring.length === 0 && (
                 <tr><td style={{ ...styles.td, padding: 0 }} colSpan={7}>
-                  <EmptyState icon={IconRepeat} title="No recurring rules yet." hint="Add your regular bills and income here and BYB! posts them on their due date, so nothing sneaks up on you." styles={styles} />
+                  <EmptyState icon={IconRepeat} title="No recurring rules yet." hint="Add your regular bills and income here. When one falls due, Home and this screen say so, and one tap posts it." styles={styles} />
                 </td></tr>
               )}
             </tbody>

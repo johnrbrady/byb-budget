@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { PALETTE } from "../lib/constants.js";
-import { fmtAUD, formatMonth, monthKey } from "../lib/utils.js";
+import { fmtAUD, formatMonth, monthKey, formatShortDate } from "../lib/utils.js";
 import { filterTransactions, totals, groupByMonth, normaliseRange } from "../lib/txQuery.js";
 import { TxForm } from "../components/forms.jsx";
 import { TxSheet } from "../components/TxSheet.jsx";
@@ -10,6 +10,7 @@ import { QuickActionsSheet } from "../components/QuickActions.jsx";
 import { EmptyState } from "../components/EmptyState.jsx";
 import { askConfirm } from "../components/ConfirmDialog.jsx";
 import { useLongPress } from "../hooks/useLongPress.js";
+import { envelopeStatus, statusTextColour } from "../styles/envelopeStatus.js";
 import { IconArrowLeft, IconWallet, IconList, IconPlus, IconTransfer } from "../components/Icons.jsx";
 
 // How many months of history are rendered at a time. A household with years of
@@ -23,7 +24,7 @@ export function TransactionsView({
   transactions, categories, users, categoriesById, usersById, activeMonth, activeUserId,
   txFilters, setTxFilters, editingTx, setEditingTx, txFormOpen, setTxFormOpen,
   saveTx, deleteTx, onTransferEnvelope, onAddIncome,
-  incomeFlowOpen, setIncomeFlowOpen, unallocatedBalance, recurring, reconcileLog, styles,
+  incomeFlowOpen, setIncomeFlowOpen, unallocatedBalance, recurring, reconcileLog, transfers = [], styles,
 }) {
   const mobile = styles.isMobile;
   const [showFilters, setShowFilters] = useState(false);
@@ -31,6 +32,8 @@ export function TransactionsView({
 
   const inEnvelopeView = txFilters.categoryId !== "all";
   const contextCatId = inEnvelopeView ? txFilters.categoryId : null;
+  const contextCat = contextCatId ? categoriesById[contextCatId] : null;
+  const contextBalance = contextCat?.envelopeBalance || 0;
 
   // What the list is scoped to. The global month selector still governs the
   // default, exactly as it always has and as every other view still does — but
@@ -68,15 +71,35 @@ export function TransactionsView({
   // nothing on an adjustment to match. Rather than pretend one way or the other,
   // adjustments step aside whenever the user is narrowing the list by them.
   const showAdjustments = inEnvelopeView && txFilters.type === "all" && txFilters.addedBy === "all" && !txFilters.search;
-  const adjustments = !showAdjustments ? [] : (reconcileLog || []).flatMap((entry) => {
-    const move = (entry.movements || []).find((m) => m.catId === contextCatId);
-    if (!move) return [];
-    // Same date scope as the list itself. Entries recorded before movements
-    // existed have none, so they simply do not appear — there is nothing to say.
-    if (range.start && entry.date < range.start) return [];
-    if (range.end && entry.date > range.end) return [];
-    return [{ id: entry.id, date: entry.date, before: move.before, amount: move.amount, after: move.after }];
-  });
+  //
+  // The same muted rows also carry every other way money reaches or leaves an
+  // envelope without being spending (F-14): fills from Unallocated, income sent
+  // straight to it, and transfers in and out. Without them the header's
+  // "Left $200" sat above a list that could not explain how it got there.
+  const inScope = (date) => !(range.start && date < range.start) && !(range.end && date > range.end);
+  const nameOf = (id) => (id === "unallocated" ? "Unallocated" : categoriesById[id]?.name || "a deleted envelope");
+  const adjustments = !showAdjustments ? [] : [
+    ...(reconcileLog || []).flatMap((entry) => {
+      const move = (entry.movements || []).find((m) => m.catId === contextCatId);
+      // Entries recorded before movements existed have none, so they simply do
+      // not appear — there is nothing to say.
+      if (!move || !inScope(entry.date)) return [];
+      return [{ id: entry.id, kind: "reconcile", date: entry.date, before: move.before, amount: move.amount, after: move.after, undone: !!entry.undoneAt }];
+    }),
+    ...(transfers || []).flatMap((t) => {
+      if (!inScope(t.date || "")) return [];
+      if (t.kind === "fill" && t.toId === contextCatId) return [{ id: t.id, kind: "fill", date: t.date, amount: t.amount, label: "Filled from Unallocated" }];
+      if (t.kind === "fill") return [];
+      if (t.toId === contextCatId) return [{ id: t.id, kind: "transfer", date: t.date, amount: t.amount, label: `Transfer from ${nameOf(t.fromId)}${t.description ? ` · ${t.description}` : ""}` }];
+      if (t.fromId === contextCatId) return [{ id: t.id, kind: "transfer", date: t.date, amount: -t.amount, label: `Transfer to ${nameOf(t.toId)}${t.description ? ` · ${t.description}` : ""}` }];
+      return [];
+    }),
+    ...(transactions || []).flatMap((tx) => {
+      if (tx.type !== "income" || !inScope(tx.date || "")) return [];
+      const alloc = (tx.allocations || []).find((a) => a.catId === contextCatId);
+      return alloc ? [{ id: `alloc-${tx.id}`, kind: "income", date: tx.date, amount: alloc.amount, label: `From ${nameOf(tx.categoryId)}` }] : [];
+    }),
+  ];
 
   const adjustmentsByMonth = new Map();
   for (const a of adjustments) {
@@ -248,7 +271,7 @@ export function TransactionsView({
         {filteredTx.length} transaction{filteredTx.length === 1 ? "" : "s"}
       </span>
       <span>
-        <span style={{ color: "var(--byb-ok)", fontWeight: 600 }} data-testid="filter-income">+{fmtAUD(filteredIncome)}</span>
+        <span style={{ color: "var(--byb-ok-text)", fontWeight: 600 }} data-testid="filter-income">+{fmtAUD(filteredIncome)}</span>
         {" · "}
         <span style={{ fontWeight: 600 }} data-testid="filter-expense">−{fmtAUD(filteredExpense)}</span>
       </span>
@@ -277,12 +300,15 @@ export function TransactionsView({
   // money went, and the balance either side of it. Muted, italic and without the
   // Edit/Delete a transaction carries, so it cannot be mistaken for one — and
   // deliberately outside the month subtotal above it, which counts transactions.
-  const adjustmentLabel = (a) => (a.amount < 0 ? "Reconcile · surplus pooled" : "Reconcile · topped up");
+  const adjustmentLabel = (a) => (a.kind && a.kind !== "reconcile"
+    ? a.label
+    : `${a.amount < 0 ? "Reconcile · surplus pooled" : "Reconcile · topped up"}${a.undone ? " (undone)" : ""}`);
   const adjustmentAmount = (a) => `${a.amount < 0 ? "−" : "+"}${fmtAUD(Math.abs(a.amount))}`;
-  const adjustmentBalances = (a) => `${fmtAUD(a.before)} → ${fmtAUD(a.after)}`;
+  const adjustmentBalances = (a) => (a.before === undefined ? "" : `${fmtAUD(a.before)} → ${fmtAUD(a.after)}`);
+  const adjustmentTestId = (a) => (a.kind && a.kind !== "reconcile" ? `env-move-${a.id}` : `reconcile-adj-${a.id}`);
 
   const adjustmentCard = (a) => (
-    <div key={`adj-${a.id}`} data-testid={`reconcile-adj-${a.id}`}
+    <div key={`adj-${a.id}`} data-testid={adjustmentTestId(a)}
       style={{ ...styles.txCard, gap: 4, fontStyle: "italic", color: styles.textMuted, borderLeft: `3px solid ${PALETTE.accent}` }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13 }}>
@@ -291,18 +317,18 @@ export function TransactionsView({
         <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700, fontSize: 14 }}>{adjustmentAmount(a)}</span>
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-        <span>{a.date}</span>
+        <span>{formatShortDate(a.date)}</span>
         <span style={{ fontVariantNumeric: "tabular-nums" }}>{adjustmentBalances(a)}</span>
       </div>
     </div>
   );
 
   const adjustmentRow = (a) => (
-    <tr key={`adj-${a.id}`} data-testid={`reconcile-adj-${a.id}`} style={{ background: styles.surface, fontStyle: "italic", color: styles.textMuted }}>
+    <tr key={`adj-${a.id}`} data-testid={adjustmentTestId(a)} style={{ background: styles.surface, fontStyle: "italic", color: styles.textMuted }}>
       <td style={{ ...styles.td, borderLeft: `4px solid ${PALETTE.accent}` }}>{a.date}</td>
       <td style={styles.td} colSpan={3}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13 }}>
-          <IconTransfer size={13} /> {adjustmentLabel(a)} · {adjustmentBalances(a)}
+          <IconTransfer size={13} /> {adjustmentLabel(a)}{adjustmentBalances(a) ? ` · ${adjustmentBalances(a)}` : ""}
         </span>
       </td>
       <td style={{ ...styles.td, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{adjustmentAmount(a)}</td>
@@ -318,26 +344,44 @@ export function TransactionsView({
           affirmative buttons wear, and first on the row. It replaced a muted
           ghost button sitting next to the words "Swipe left to go back" — an
           instruction for a gesture that no longer does this (DEC-010). */}
-      {inEnvelopeView && mobile && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+      {/* F-15: shown on desktop too, kept in view while the list scrolls on a
+          phone, and the balance only for envelopes that have one (an income
+          source has no "left"). A savings envelope says "Saved". */}
+      {inEnvelopeView && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, ...(mobile ? { position: "sticky", top: 0, zIndex: 5, background: "var(--byb-surface)", padding: "8px 0", margin: "-8px 0 4px" } : {}) }}>
           <button
-            style={{ ...styles.button, background: "var(--byb-primary-tint)", color: PALETTE.primaryDeep, border: `1px solid ${PALETTE.primary}`, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, flexShrink: 0 }}
+            style={{ ...styles.button, background: "var(--byb-primary-tint)", color: "var(--byb-text)", border: `1px solid ${PALETTE.primary}`, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, flexShrink: 0 }}
             onClick={() => setTxFilters((f) => ({ ...f, categoryId: "all" }))}
             data-testid="tx-exit-envelope"
             aria-label="Back to all categories"
           >
             <IconArrowLeft size={16} /> All
           </button>
-          <span style={{ ...styles.pill(categoriesById[txFilters.categoryId]?.colour || "#999"), fontSize: "var(--byb-text-lg)", padding: "6px 12px", minWidth: 0 }}>
-            {categoriesById[txFilters.categoryId]?.name || "Envelope"}
-          </span>
+          {/* The envelope's name and what is left in it. The name used to be a
+              tinted pill (coloured text on a pale wash of the same colour), which
+              was hard to read; it is now full-strength text with the envelope's
+              colour kept as a bar beside it. The balance sits on the right so the
+              user does not have to go back to Home to remember it. */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: 1 }}>
+            <span aria-hidden="true" style={{ width: 5, alignSelf: "stretch", minHeight: 24, borderRadius: 3, background: contextCat?.colour || "#999", flexShrink: 0 }} />
+            <span data-testid="tx-envelope-name" style={{ fontSize: "var(--byb-text-title)", fontWeight: 800, lineHeight: 1.2, color: styles.text, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflowWrap: "anywhere", minWidth: 0 }}>
+              {contextCat?.name || "Envelope"}
+            </span>
+          </div>
+          {contextCat && contextCat.type !== "income" && (
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", flexShrink: 0, lineHeight: 1.15 }}>
+              <span style={{ fontSize: "var(--byb-text-2xs)", color: styles.textMuted, fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.4 }}>{contextCat.isAccumulating ? "Saved" : "Left"}</span>
+              <span data-testid="tx-envelope-balance" style={{ fontSize: "var(--byb-text-title)", fontWeight: 800, fontVariantNumeric: "tabular-nums", color: statusTextColour(envelopeStatus(contextBalance, contextCat.baseAmount || 0)) }}>
+                {fmtAUD(contextBalance)}
+              </span>
+            </div>
+          )}
         </div>
       )}
       {mobile ? (
         <>
           <div style={{ display: "flex", gap: 8, marginBottom: 12, alignItems: "center" }}>
-            <button style={{ ...styles.button, flex: 1, fontSize: 16, fontWeight: 700 }} onClick={openAddForm} data-testid="add-tx-mobile">+ Add</button>
-            <button style={{ ...styles.button, flex: 1, fontSize: 14, fontWeight: 600, background: "var(--byb-primary-tint)", color: PALETTE.primaryDeep, border: `1px solid ${PALETTE.primary}` }}
+            <button style={{ ...styles.button, flex: 1, fontSize: 14, fontWeight: 600, background: "var(--byb-primary-tint)", color: "var(--byb-text)", border: `1px solid ${PALETTE.primary}` }}
               onClick={() => { setTxFormOpen(false); setEditingTx(null); setIncomeFlowOpen((o) => !o); }}>
               {incomeFlowOpen ? "✕ Cancel" : "+ Income"}
             </button>
@@ -364,7 +408,7 @@ export function TransactionsView({
           <input style={{ ...styles.input, minWidth: 160, flex: 1 }} placeholder="Search description" value={txFilters.search} onChange={(e) => setTxFilters({ ...txFilters, search: e.target.value })} data-testid="tx-search" />
           <button style={styles.buttonGhost} onClick={clearFilters} data-testid="tx-clear-filters">Clear</button>
           <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-            <button style={{ ...styles.buttonGhost, borderColor: PALETTE.primary, color: PALETTE.primaryDeep, display: "inline-flex", alignItems: "center", gap: 6 }}
+            <button style={{ ...styles.buttonGhost, borderColor: PALETTE.primary, color: "var(--byb-text)", display: "inline-flex", alignItems: "center", gap: 6 }}
               onClick={() => { setTxFormOpen(false); setEditingTx(null); setIncomeFlowOpen((o) => !o); }} data-testid="add-income-btn-tx">
               <IconWallet size={14} /> {incomeFlowOpen ? "✕ Cancel" : "Add Income"}
             </button>
@@ -422,16 +466,15 @@ export function TransactionsView({
                     <div key={t.id} style={{ ...styles.txCard, background: t.imported ? "var(--byb-primary-tint)" : styles.txCard.background, borderLeft: t.imported ? `3px solid ${PALETTE.primary}` : undefined }} data-testid={`tx-row-${t.id}`} onClick={() => openEdit(t)}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                         <span style={styles.pill(cat?.colour || "#999")}>{cat?.name || "?"}</span>
-                        <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700, fontSize: 16, color: t.type === "income" ? "var(--byb-ok)" : styles.text }}>
+                        <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700, fontSize: 16, whiteSpace: "nowrap", flexShrink: 0, color: t.type === "income" ? "var(--byb-ok-text)" : styles.text }}>
                           {t.type === "income" ? "+" : "−"}{fmtAUD(t.amount)}
                         </span>
                       </div>
                       {t.description && <div style={{ fontSize: 14, color: styles.text }}>{t.description}</div>}
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, color: styles.textMuted }}>
-                        <span>{t.date}{t.isRecurring && " · recurring"}</span>
+                        <span>{formatShortDate(t.date)}{t.isRecurring && " · recurring"}</span>
                         <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                          <span style={{ ...styles.avatarCircle(u || { colour: "#999", name: "?" }), width: 20, height: 20, fontSize: 10 }}>{u?.name[0] || "?"}</span>
-                          <button style={{ ...styles.buttonDanger, padding: "4px 10px", fontSize: 12, minHeight: "auto" }} onClick={(e) => { e.stopPropagation(); confirmDelete(t.id); }} data-testid={`tx-delete-${t.id}`}>Del</button>
+                          <span style={{ ...styles.avatarCircle(u || { colour: "#999", name: "?" }), width: 24, height: 24, fontSize: 12 }} title={u?.name || ""}>{u?.name[0] || "?"}</span>
                         </span>
                       </div>
                     </div>
@@ -527,10 +570,10 @@ export function TransactionsView({
                         <td style={styles.td}><span style={styles.pill(cat?.colour || "#999")}>{cat?.name || "?"}</span></td>
                         <td style={styles.td}>
                           {t.description}
-                          {t.isRecurring && <span style={{ marginLeft: 6, fontSize: 11, color: styles.textMuted }}>· recurring</span>}
-                          {t.imported && <span style={{ marginLeft: 6, fontSize: 11, color: PALETTE.primaryDeep, fontWeight: 600 }}>· imported</span>}
+                          {t.isRecurring && <span style={{ marginLeft: 6, fontSize: "var(--byb-text-xs)", color: styles.textMuted }}>· recurring</span>}
+                          {t.imported && <span style={{ marginLeft: 6, fontSize: "var(--byb-text-xs)", color: "var(--byb-text)", fontWeight: 600 }}>· imported</span>}
                         </td>
-                        <td style={styles.td}><span style={{ ...styles.avatarCircle(u || { colour: "#999", name: "?" }), width: 22, height: 22, fontSize: 10 }}>{u?.name[0] || "?"}</span></td>
+                        <td style={styles.td}><span style={{ ...styles.avatarCircle(u || { colour: "#999", name: "?" }), width: 22, height: 22, fontSize: "var(--byb-text-2xs)" }}>{u?.name[0] || "?"}</span></td>
                         <td style={{ ...styles.td, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600, color: t.type === "income" ? "var(--byb-ok)" : styles.text }}>
                           {t.type === "income" ? "+" : "−"}{fmtAUD(t.amount)}
                         </td>

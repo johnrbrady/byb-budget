@@ -32,7 +32,9 @@ export function ConfirmHost({ styles }) {
     if (!req) return;
     const onKey = (e) => {
       if (e.key === "Escape") close(false);
-      if (e.key === "Enter") close(true);
+      // Enter never confirms a destructive question (F-22): an Enter that was
+      // meant for the form underneath must not delete anything.
+      if (e.key === "Enter" && !req.danger) close(true);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

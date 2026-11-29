@@ -43,8 +43,13 @@ test("TrueNAS community package is complete and pinned to the release image", ()
   const testValues = yaml.load(fs.readFileSync(path.join(appDir, "templates", "test_values", "basic-values.yaml"), "utf8"));
   const template = fs.readFileSync(path.join(appDir, "templates", "docker-compose.yaml"), "utf8");
 
-  expect(app).toMatchObject({ name: "byb-budget", train: "community", app_version: packageJson.version });
-  expect(values.images.image).toEqual({ repository: "ghcr.io/johnrbrady/byb-budget", tag: packageJson.version });
+  // The in-repo package is a validation copy; upstream truenas/apps is the
+  // catalog's source of truth and moves on its own schedule (review F-37), so
+  // it is not tied to package.json, which now changes every release (F-08).
+  // It must still agree with itself: the version it claims is the image it pins.
+  expect(app).toMatchObject({ name: "byb-budget", train: "community" });
+  expect(app.app_version).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(values.images.image).toEqual({ repository: "ghcr.io/johnrbrady/byb-budget", tag: app.app_version });
   expect(questions.groups.map((group) => group.name)).toEqual(expect.arrayContaining([
     "Network Configuration", "Storage Configuration", "Resources Configuration",
   ]));
@@ -65,4 +70,42 @@ test("interim TrueNAS updater discovers instances and recreates instead of resta
   expect(updater).toContain("byb-backup.sh");
   expect(updater).not.toMatch(/docker\s+restart/);
   expect(updater).not.toContain("ix-byb-aleem-byb-aleem-1");
+});
+
+test("each release has its own version and CI refuses to republish one", () => {
+  expect(packageJson.version).toMatch(/^\d+\.\d+\.\d+$/);
+  const workflow = yaml.load(fs.readFileSync(path.join(root, ".github", "workflows", "docker-publish.yml"), "utf8"));
+  const testSteps = workflow.jobs.test.steps.map((step) => step.run || "");
+  expect(testSteps).toContain("npm audit --omit=dev --audit-level=high");
+  const publish = workflow.jobs["build-and-push"].steps;
+  const guard = publish.findIndex((step) => (step.run || "").includes("docker manifest inspect"));
+  const push = publish.findIndex((step) => step.uses?.startsWith("docker/build-push-action"));
+  expect(guard).toBeGreaterThan(-1);
+  expect(guard).toBeLessThan(push);
+  expect(publish[push].with["build-args"]).toContain("GIT_COMMIT=");
+});
+
+test("the runtime image needs no front-end packages and checks its own health", () => {
+  for (const name of ["react", "react-dom", "exceljs"]) {
+    expect(packageJson.dependencies).not.toHaveProperty(name);
+    expect(packageJson.devDependencies).toHaveProperty(name);
+  }
+  const dockerfile = fs.readFileSync(path.join(root, "Dockerfile"), "utf8");
+  expect(dockerfile).toMatch(/ARG GIT_COMMIT/);
+  expect(dockerfile).toContain("ENV GIT_COMMIT=${GIT_COMMIT}");
+  expect(dockerfile).toMatch(/HEALTHCHECK[\s\S]*\/api\/health/);
+  expect(dockerfile).toContain("reset-owner.js");
+  expect(dockerfile).not.toMatch(/^USER /m);
+});
+
+test("the compose file runs unprivileged and read-only", () => {
+  const compose = yaml.load(fs.readFileSync(path.join(root, "docker-compose.yml"), "utf8")).services.byb;
+  expect(compose).toMatchObject({ user: "568:568", read_only: true, cap_drop: ["ALL"], security_opt: ["no-new-privileges:true"] });
+});
+
+test("the service worker caches only good pages and drops the old cache", () => {
+  const sw = fs.readFileSync(path.join(root, "public", "sw.js"), "utf8");
+  expect(sw).toContain('const CACHE_NAME = "byb-static-v3"');
+  expect(sw).toContain("if (res.ok) {");
+  expect(sw).toContain("keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))");
 });

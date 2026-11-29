@@ -1,6 +1,56 @@
 # BYB! v0.7 — Update Notes
 
-## Current production upgrade
+## 1.0.1 — server and operations (November 2026 review)
+
+What changes for a household:
+
+- **Restarts never stop on the household's own data.** A file already in
+  cents that fails a check (for example an income whose envelope fills exceed
+  it) is now logged as `WARNING:` and the server starts. Before, it refused to
+  start and TrueNAS restarted it in a loop.
+- **Saves are checked properly.** Every field of every record is checked before
+  it is written, so a save can no longer write something the next restart
+  objects to. Records already stored and not edited are left alone.
+- **Large households can keep saving** up to about 50,000 transactions (20 MB).
+  A save that is too large, or not valid JSON, gets a clear message instead of
+  "Internal server error".
+- **Sign-ins last 30 days** and are extended while the app is used (was 72
+  hours from sign-in). `BYB_SESSION_TTL_HOURS` still sets the lifetime.
+- **First-run setup.** A new install asks for the owner's password on its own
+  screen; signing in on a new install no longer sets it.
+- **Temporary passwords** look like `k7mq-x4rt-9bnw`, must be replaced at first
+  sign-in, and expire unused after 7 days.
+- **The owner can be recovered** with `node reset-owner.js` in the container.
+  See BACKUP.md → Owner recovery.
+- **Currency, locale and time zone** are household settings (defaults AUD,
+  en-AU, Australia/Melbourne, so nothing changes for existing households). The
+  server's "today" follows the household's time zone.
+
+Operations:
+
+- `GET /api/health` returns the version. CI refuses to publish a version
+  that already exists, so bump `package.json` for every release.
+- `BYB_API_KEY`: at least 24 characters is recommended. A shorter key keeps
+  working; the server logs a warning and the owner sees a reminder in Settings.
+- New `BYB_TRUST_PROXY` for installs behind a reverse proxy.
+- `sessions.json` now stores a hash of each token. Existing sign-ins are
+  converted on first start, so nobody is signed out.
+- Content Security Policy no longer allows inline scripts.
+- Production dependency advisories fixed (`npm audit fix`); React and ExcelJS
+  are no longer installed in the runtime image.
+- `docker-compose.yml` runs as user 568, read-only, with no capabilities.
+  Chown the data folder to 568:568 before switching an existing compose
+  install. The image has a health check.
+
+Rolling back to 1.0.0 after this update: everyone signs in again (the old
+server cannot read hashed sessions), and any account holding an unused
+temporary password must be given a new one by an admin. Budget data is
+unchanged in shape apart from an optional `settings` object, which 1.0.0
+ignores and drops at the first save, so the household falls back to AUD and
+Melbourne time. Fill records (`transfers` entries with `kind: "fill"`) are kept
+by 1.0.0 but shown as ordinary transfers.
+
+## Earlier production upgrade
 
 - Monetary values are migrated once from decimal dollars to exact integer
   cents (`moneyScale: 100`) before the server accepts requests.

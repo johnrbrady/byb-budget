@@ -35,7 +35,11 @@ function walkMoney(document, visit) {
   for (const asset of document.assets || []) field(asset, "value", "assets[].value");
   for (const transfer of document.transfers || []) field(transfer, "amount", "transfers[].amount");
   for (const entry of document.reconcileLog || []) {
-    fields(entry, ["pooled", "returned"], "reconcileLog[]");
+    // `fromUnallocated` is what a reconcile took from Unallocated to cover red
+    // envelopes the surplus pool could not; `unallocatedBefore` is Unallocated's
+    // balance before the run (it may be negative), kept so an undo can check
+    // nothing has moved since. Both are optional so older entries stay valid.
+    fields(entry, ["pooled", "returned", "fromUnallocated", "unallocatedBefore"], "reconcileLog[]");
     for (const movement of entry.movements || []) {
       fields(movement, ["before", "amount", "after"], "reconcileLog[].movements[]");
     }

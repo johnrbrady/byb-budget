@@ -114,17 +114,20 @@ export function buildStyles(theme, isMobile = false) {
     kpiValue: { fontSize: T.kpiText, fontWeight: 700, letterSpacing: -0.5, marginTop: "var(--byb-space-1)" },
     kpiLabel: { fontSize: T.textSm, color: T.textMuted, textTransform: "uppercase", letterSpacing: 0.6 },
     sectionTitle: { fontSize: T.textLg, fontWeight: 600, margin: isMobile ? "var(--byb-space-5) 0 10px" : "var(--byb-space-7) 0 var(--byb-space-3)", textTransform: "uppercase", letterSpacing: 0.6, color: T.textMuted },
-    button: { padding: T.btnPad, borderRadius: T.radiusSm, border: "none", background: T.primary, color: "#FFF", fontWeight: 600, cursor: "pointer", fontSize: T.inputText, minHeight: T.tapMin, boxShadow: T.elev1 },
+    button: { padding: T.btnPad, borderRadius: T.radiusSm, border: "none", background: "var(--byb-primary-strong)", color: "var(--byb-on-primary)", fontWeight: 600, cursor: "pointer", fontSize: T.inputText, minHeight: T.tapMin, boxShadow: T.elev1 },
     buttonGhost: { padding: T.btnGhostPad, borderRadius: T.radiusSm, border: `1px solid ${T.border}`, background: "transparent", color: T.text, cursor: "pointer", fontSize: T.textLg, minHeight: T.tapMin },
-    buttonDanger: { padding: T.btnGhostPad, borderRadius: T.radiusSm, border: `1px solid ${T.warn}`, background: "transparent", color: T.warn, cursor: "pointer", fontSize: T.textMd, minHeight: T.tapMin },
+    buttonDanger: { padding: T.btnGhostPad, borderRadius: T.radiusSm, border: "1px solid var(--byb-over-text)", background: "transparent", color: "var(--byb-over-text)", cursor: "pointer", fontSize: T.textMd, minHeight: T.tapMin },
     input: { padding: T.inputPad, borderRadius: T.radiusSm, border: `1px solid ${T.border}`, background: T.surface, color: T.text, fontSize: T.inputText, width: "100%", boxSizing: "border-box", minHeight: T.tapMin },
     label: { fontSize: T.textSm, fontWeight: 600, color: T.textMuted, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: "var(--byb-space-1)", display: "block" },
     table: { width: "100%", borderCollapse: "collapse", fontSize: T.textLg },
     th: { textAlign: "left", padding: "10px var(--byb-space-2)", borderBottom: `1px solid ${T.border}`, fontWeight: 600, color: T.textMuted, textTransform: "uppercase", fontSize: T.textSm, letterSpacing: 0.5 },
     td: { padding: "10px var(--byb-space-2)", borderBottom: `1px solid ${T.border}`, verticalAlign: "middle" },
-    pill: (colour) => ({ display: "inline-block", padding: "3px 10px", borderRadius: T.pill, background: colour + "22", color: colour, fontSize: T.textXs, fontWeight: 600 }),
+    // A category label. The name is ordinary text; the category's colour is a
+    // bar beside it. It used to be the colour as text on a wash of itself,
+    // which for the light sages and greys was as low as 1.5:1 (F-32).
+    pill: (colour) => ({ display: "inline-block", padding: "3px 10px 3px 8px", borderRadius: T.radiusXs || 4, background: "var(--byb-surface-sunken)", borderLeft: `4px solid ${colour}`, color: T.text, fontSize: T.textMd, fontWeight: 600, lineHeight: 1.35 }),
     toast: { position: "fixed", bottom: isMobile ? BOTTOM_NAV_H + 16 : 24, left: "50%", transform: "translateX(-50%)", background: T.inverseSurface, color: T.inverseText, padding: "10px var(--byb-space-5)", borderRadius: T.radiusSm, fontSize: T.textLg, zIndex: 100, boxShadow: T.elev3 },
-    fab: { position: "fixed", right: 18, bottom: `calc(${BOTTOM_NAV_H + 18}px + env(safe-area-inset-bottom, 0px))`, width: 56, height: 56, borderRadius: T.pill, background: T.primary, color: "#FFF", border: "none", fontSize: T.text2xl, fontWeight: 400, cursor: "pointer", boxShadow: T.elev3, zIndex: 15, display: "flex", alignItems: "center", justifyContent: "center", paddingBottom: 4 },
+    fab: { position: "fixed", right: 18, bottom: `calc(${BOTTOM_NAV_H + 18}px + env(safe-area-inset-bottom, 0px))`, width: 56, height: 56, borderRadius: T.pill, background: "var(--byb-primary-strong)", color: "var(--byb-on-primary)", border: "none", fontSize: T.text2xl, fontWeight: 400, cursor: "pointer", boxShadow: T.elev3, zIndex: 15, display: "flex", alignItems: "center", justifyContent: "center", paddingBottom: 4 },
     txCard: { background: T.surfaceAlt, border: `1px solid ${T.border}`, borderRadius: T.radius, padding: "var(--byb-space-3)", marginBottom: "var(--byb-space-2)", display: "flex", flexDirection: "column", gap: "var(--byb-space-1)", boxShadow: T.elev1 },
   };
 }

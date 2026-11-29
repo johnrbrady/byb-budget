@@ -1,16 +1,81 @@
-import { MONEY_SCALE, centsToInput, parseAUDToCents, parseImportedAUDToCents } from "../../money-schema.js";
+import { MONEY_SCALE, centsToInput, parseAUDToCents as parseHundredths, parseImportedAUDToCents } from "../../money-schema.js";
 
 export const uid = () =>
   (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random().toString(36).slice(2, 10));
 
-export const fmtAUD = (cents) => new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format((cents || 0) / MONEY_SCALE);
+// ── Household settings: currency, locale, time zone (F-06, F-07) ───────────
+//
+// One household, one set: the budget belongs to the household, not to whichever
+// device is asking, so these live in the budget file and every device formats
+// the same way. A file with no settings is an Australian household in
+// Melbourne, which is every household that existed before this was added, so
+// nothing changes for them.
+//
+// Storage is the same for every currency: integer hundredths of the unit. Yen
+// has no minor unit, so a yen household simply never has a non-zero remainder;
+// the input parser refuses decimals for it rather than storing fractions.
+export const CURRENCIES = [
+  { code: "USD", name: "US dollar", locale: "en-US" },
+  { code: "EUR", name: "Euro", locale: "en-IE" },
+  { code: "JPY", name: "Japanese yen", locale: "ja-JP" },
+  { code: "GBP", name: "British pound", locale: "en-GB" },
+  { code: "CNY", name: "Chinese yuan", locale: "zh-CN" },
+  { code: "AUD", name: "Australian dollar", locale: "en-AU" },
+  { code: "CAD", name: "Canadian dollar", locale: "en-CA" },
+];
 
-export { centsToInput, parseAUDToCents, parseImportedAUDToCents };
+export const DEFAULT_SETTINGS = Object.freeze({ currency: "AUD", locale: "en-AU", timeZone: "Australia/Melbourne" });
+
+let current = { ...DEFAULT_SETTINGS };
+let moneyFormat = null;
+let dateFormat = null;
+
+export function setHouseholdSettings(settings) {
+  const next = { ...DEFAULT_SETTINGS, ...(settings || {}) };
+  if (next.currency === current.currency && next.locale === current.locale && next.timeZone === current.timeZone && moneyFormat) return;
+  current = next;
+  moneyFormat = null;
+  dateFormat = null;
+}
+
+export const householdSettings = () => current;
+
+const fractionDigits = () => (current.currency === "JPY" ? 0 : 2);
+
+export const fmtMoney = (cents) => {
+  if (!moneyFormat) {
+    moneyFormat = new Intl.NumberFormat(current.locale, {
+      style: "currency", currency: current.currency, currencyDisplay: "narrowSymbol",
+      minimumFractionDigits: fractionDigits(), maximumFractionDigits: fractionDigits(),
+    });
+  }
+  return moneyFormat.format((cents || 0) / MONEY_SCALE);
+};
+
+// The name every call site already uses. Kept so 100+ call sites and the
+// protected regression suite need no edits; it formats in the household's
+// currency, which is AUD unless the household chose otherwise.
+export const fmtAUD = fmtMoney;
+
+// Just the symbol, for labels like "Amount ($)".
+export const currencySymbol = () =>
+  (new Intl.NumberFormat(current.locale, { style: "currency", currency: current.currency, currencyDisplay: "narrowSymbol" })
+    .formatToParts(0).find((p) => p.type === "currency") || { value: "$" }).value;
+
+export function parseAUDToCents(value, options) {
+  if (fractionDigits() === 0 && /[.,]\d/.test(String(value ?? ""))) {
+    throw new TypeError(`${current.currency} has no cents. Enter a whole amount.`);
+  }
+  return parseHundredths(value, options);
+}
+
+export { centsToInput, parseImportedAUDToCents };
 
 export const monthKey = (iso) => (iso || "").slice(0, 7);
 
-// Every date this app stores is a Melbourne calendar date, so "today" has to be
-// the Melbourne one. Deriving it from UTC put the app a day behind between local
+// Every date this app stores is a calendar date in the household's time zone
+// (Melbourne unless the household chose otherwise), so "today" has to be that
+// zone's today. Deriving it from UTC put the app a day behind between local
 // midnight and 10am (11am in daylight saving), which filed a morning shop into
 // the previous month.
 //
@@ -25,14 +90,21 @@ export const MELBOURNE_TZ = "Australia/Melbourne";
 // en-CA renders dates as YYYY-MM-DD, the shape stored everywhere in this app.
 // Intl carries the daylight-saving rules, so AEST/AEDT is handled rather than
 // approximated with a fixed offset.
-const melbourneDate = new Intl.DateTimeFormat("en-CA", {
-  timeZone: MELBOURNE_TZ,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
+export const todayISO = () => {
+  if (!dateFormat) {
+    dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: current.timeZone || MELBOURNE_TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+  }
+  return dateFormat.format(new Date());
+};
 
-export const todayISO = () => melbourneDate.format(new Date());
+// "28 Nov", with the year only when it is not this year (F-35). Stored
+// dates stay YYYY-MM-DD; this is display only.
+export function formatShortDate(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return iso || "";
+  const [y, m, d] = iso.split("-").map(Number);
+  const sameYear = String(y) === todayISO().slice(0, 4);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(current.locale, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }), timeZone: "UTC" });
+}
 
 export const dayOfMonth = (iso) => Number((iso || "").slice(8, 10)) || 0;
 

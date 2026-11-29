@@ -36,6 +36,8 @@ export function Root() {
   const [saveConflict, setSaveConflict] = useState(false);
   const [saveFailure, setSaveFailure] = useState(null);
   const [discardingConflict, setDiscardingConflict] = useState(false);
+  const saveFailureRef = useRef(null);
+  useEffect(() => { saveFailureRef.current = saveFailure; }, [saveFailure]);
 
   // Optimistic-concurrency version of the data we last loaded/saved.
   const versionRef = useRef(0);
@@ -60,7 +62,9 @@ export function Root() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
-      if (res.status === 401) {
+      if (res.status === 401 || res.status === 403) {
+        // 403 is an account still on a temporary password: sign-in will walk
+        // the user through choosing their own before anything loads.
         // Session expired — clear auth state only. The welcome flag is
         // deliberately NOT cleared (it lives on the user record server-side
         // now; the localStorage copy is just a fallback for offline starts).
@@ -136,6 +140,25 @@ export function Root() {
         retryTimerRef.current = null;
         setSaveFailure(null);
         continueQueue = !!pendingRef.current;
+      } else if (res.status === 401 || res.status === 403) {
+        // Signed out while the app was open (F-05). Retrying cannot work and
+        // "could not reach the server" is untrue. Keep the draft, ask for the
+        // password, and send it once they are back in.
+        pendingRef.current = latestDraftRef.current || data;
+        setSaveFailure({ kind: "signedOut" });
+      } else if (res.status === 400 || res.status === 413) {
+        // The server read the save and refused it. Say what it said; a retry
+        // would only be refused again.
+        pendingRef.current = latestDraftRef.current || data;
+        let message = "";
+        try { message = (await res.json()).error || ""; } catch { /* no body */ }
+        setSaveFailure({ kind: "rejected", message: message || (res.status === 413 ? "This budget is too large to save." : "The server refused this change.") });
+      } else if (res.status === 429) {
+        // Too many requests: wait as long as the server says, then try again.
+        pendingRef.current = latestDraftRef.current || data;
+        const reset = Number(res.headers?.get?.("RateLimit-Reset")) || 10;
+        setSaveFailure({ kind: "busy", retrying: true });
+        retryTimerRef.current = setTimeout(flushSave, Math.min(reset, 120) * 1000);
       } else {
         pendingRef.current = latestDraftRef.current || data;
         const retryIndex = retryCountRef.current;
@@ -158,7 +181,7 @@ export function Root() {
       } else {
         setSaveFailure({ retrying: false, status: null });
       }
-      console.warn("Save failed — is the server running? (npm start)");
+      console.warn("Save failed — the server could not be reached.");
     } finally {
       saveInFlightRef.current = false;
       if (continueQueue && !conflictRef.current && pendingRef.current) {
@@ -216,6 +239,80 @@ export function Root() {
     if (reloaded) resetSaveState();
   }, [loadData, resetSaveState]);
 
+  // Wait for every pending change to reach the server, for sign-out (F-20).
+  // Resolves true when nothing is left unsaved.
+  const flushPending = useCallback(async () => {
+    for (let i = 0; i < 20; i++) {
+      if (!pendingRef.current && !saveInFlightRef.current) return true;
+      if (conflictRef.current) return false;
+      if (!saveInFlightRef.current) await flushSave();
+      else await new Promise((r) => setTimeout(r, 150));
+      if (saveFailureRef.current && !saveFailureRef.current.retrying) return false;
+    }
+    return !pendingRef.current && !saveInFlightRef.current;
+  }, [flushSave]);
+
+  // Keep a phone that stays open for days in step with the household (F-04).
+  // When the app comes back into view, regains focus or comes back online, and
+  // once a minute while visible, ask the server for its version. If someone
+  // else has saved since, and this device has nothing waiting to be saved,
+  // load the latest quietly; where the user was is kept (see BudgetApp's
+  // remembered view). With an unsaved change, nothing is reloaded: the save
+  // itself will meet the 409 and say so.
+  const checkForNewer = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
+    const token = getToken();
+    if (!token || pendingRef.current || saveInFlightRef.current || conflictRef.current || timerRef.current) return;
+    try {
+      const res = await fetch("/api/data/version", { headers: { Authorization: `Bearer ${token}` } });
+      if (!res || !res.ok) return;
+      const { dataVersion } = await res.json();
+      if (typeof dataVersion === "number" && dataVersion > versionRef.current
+        && !pendingRef.current && !saveInFlightRef.current && !timerRef.current) {
+        await loadData(true);
+      }
+    } catch { /* offline: try again next time */ }
+  }, [loadData]);
+
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") checkForNewer(); };
+    window.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", checkForNewer);
+    window.addEventListener("online", checkForNewer);
+    const interval = setInterval(checkForNewer, 60_000);
+    return () => {
+      window.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", checkForNewer);
+      window.removeEventListener("online", checkForNewer);
+      clearInterval(interval);
+    };
+  }, [checkForNewer]);
+
+  // Signed out mid-edit: sign back in as the same person, then send the draft.
+  const [reauthPassword, setReauthPassword] = useState("");
+  const [reauthError, setReauthError] = useState("");
+  const signBackIn = useCallback(async (e) => {
+    e.preventDefault();
+    setReauthError("");
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: localStorage.getItem("byb_user"), password: reauthPassword }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.token) { setReauthError(body.error || "That password didn't work."); return; }
+      if (body.mustChangePassword) { setReauthError("Your password was reset. Reload the app to choose a new one."); return; }
+      localStorage.setItem("byb_token", body.token);
+      setReauthPassword("");
+      setSaveFailure(null);
+      retryCountRef.current = 0;
+      flushSave();
+    } catch {
+      setReauthError("Can't reach BYB! right now. Check your connection and try again.");
+    }
+  }, [reauthPassword, flushSave]);
+
   // Flush pending saves when the tab is hidden or closed.
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === "hidden") flushSave(); };
@@ -236,11 +333,11 @@ export function Root() {
   // version-zero budget when connectivity returns.
   if (loadFailure) {
     return (
-      <main role="alert" style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, boxSizing: "border-box", background: "#F6F5F0", color: "#1F2937" }}>
-        <div style={{ width: "100%", maxWidth: 440, padding: 28, borderRadius: 14, background: "#FFF", border: "1px solid #D8D5CB", boxShadow: "0 8px 28px rgba(0,0,0,0.08)", textAlign: "center" }}>
+      <main role="alert" style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, boxSizing: "border-box", background: "var(--byb-surface-alt)", color: "var(--byb-text)", fontFamily: "var(--byb-font)" }}>
+        <div style={{ width: "100%", maxWidth: 440, padding: 28, borderRadius: 14, background: "var(--byb-surface)", border: "1px solid var(--byb-border)", boxShadow: "var(--byb-elev-3)", textAlign: "center" }}>
           <strong style={{ display: "block", fontSize: 18, marginBottom: 8 }}>Could not load budget</strong>
-          <span style={{ display: "block", fontSize: 14, lineHeight: 1.6, color: "#6B6F6B", marginBottom: 18 }}>Editing is locked so an empty fallback cannot replace your household data.</span>
-          <button type="button" onClick={() => { setLoaded(false); loadData(); }} style={{ padding: "11px 18px", border: 0, borderRadius: 8, background: "#5F8A4F", color: "#FFF", fontWeight: 700, cursor: "pointer" }}>Retry loading</button>
+          <span style={{ display: "block", fontSize: 15, lineHeight: 1.6, color: "var(--byb-text-muted)", marginBottom: 18 }}>We couldn't load your budget. Nothing has been lost. Check your connection and try again.</span>
+          <button type="button" onClick={() => { setLoaded(false); loadData(); }} style={{ padding: "12px 20px", minHeight: 44, border: 0, borderRadius: 8, background: "var(--byb-primary-strong)", color: "var(--byb-on-primary)", fontWeight: 700, fontSize: 15, cursor: "pointer" }}>Try again</button>
         </div>
       </main>
     );
@@ -255,18 +352,33 @@ export function Root() {
             <span>Another person saved changes. Your changes are still on screen but have not been saved.</span>
           </div>
           <button type="button" onClick={discardAndReload} disabled={discardingConflict}>
-            {discardingConflict ? "Reloading latest…" : "Discard my unsaved changes and reload latest"}
+            {discardingConflict ? "Loading latest…" : "Discard mine, load latest"}
           </button>
         </div>
       )}
-      {!saveConflict && saveFailure && (
+      {!saveConflict && saveFailure?.kind === "signedOut" && (
+        <form className="byb-save-conflict" role="alert" aria-live="assertive" data-testid="save-failure" onSubmit={signBackIn}>
+          <div>
+            <strong>You've been signed out</strong>
+            <span>Your change is still on screen. Enter your password to save it.</span>
+            {reauthError && <span style={{ fontWeight: 600 }}>{reauthError}</span>}
+          </div>
+          <input type="password" value={reauthPassword} onChange={(e) => setReauthPassword(e.target.value)} placeholder="Password" aria-label="Password" autoComplete="current-password" style={{ minHeight: 44, padding: "8px 12px", borderRadius: 6, border: "1px solid var(--byb-border-strong)", fontSize: 16, background: "var(--byb-surface)", color: "var(--byb-text)" }} />
+          <button type="submit">Sign in and save</button>
+        </form>
+      )}
+      {!saveConflict && saveFailure && saveFailure.kind !== "signedOut" && (
         <div className="byb-save-conflict" role="alert" aria-live="assertive" data-testid="save-failure">
           <div>
             <strong>Changes not saved</strong>
             <span>
-              {saveFailure.retrying
-                ? `BYB! could not reach the server. Your changes are still on screen and will retry${saveFailure.attempt ? ` (${saveFailure.attempt} of ${SAVE_RETRY_DELAYS_MS.length})` : " now"}.`
-                : "BYB! could not save after two retries. Your changes are still on screen."}
+              {saveFailure.kind === "rejected"
+                ? `${saveFailure.message} Your changes are still on screen.`
+                : saveFailure.kind === "busy"
+                  ? "BYB! is busy. Your changes are still on screen and will be saved shortly."
+                  : saveFailure.retrying
+                    ? `BYB! could not reach the server. Your changes are still on screen and will retry${saveFailure.attempt ? ` (${saveFailure.attempt} of ${SAVE_RETRY_DELAYS_MS.length})` : " now"}.`
+                    : "BYB! could not save after two retries. Your changes are still on screen."}
             </span>
           </div>
           <button type="button" onClick={retrySaveNow}>Retry save now</button>
@@ -279,6 +391,8 @@ export function Root() {
         onExport={(payload) => exportToXlsx(payload)}
         onImport={(file, context) => importFromXlsx(file, context)}
         onReload={reloadForAuth}
+        onFlushPending={flushPending}
+        onCheckForNewer={checkForNewer}
       />
     </>
   );

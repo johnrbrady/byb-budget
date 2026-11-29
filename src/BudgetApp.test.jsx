@@ -331,17 +331,31 @@ describe("Reconcile movement log", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  test("a deficit-only run moves nothing and records an honestly empty movement list", async () => {
+  // Changed 2026-11-21 on John's ruling (DEC entry in the project records):
+  // once surplus envelopes are used up, unallocated covers what is still in the
+  // red, and only red that unallocated cannot cover carries into next month.
+  // Before this, the case asserted that unallocated was never touched.
+  test("a deficit-only run covers the red from unallocated", async () => {
     const onSave = renderWith({ unallocatedBalance: 500, categories: [env("c-a", "Power", -30), env("c-b", "Fuel", -55)] });
     await settle();
     await runReconcile();
 
     const saved = lastSave(onSave);
-    expect(saved.reconcileLog[0]).toMatchObject({ pooled: 0, toppedUp: 0, returned: 0, movements: [] });
-    // Unallocated is not raided to clear an overdraft, which is what the
-    // reconcile has always done.
-    expect(saved.unallocatedBalance).toBe(500);
-    expect(saved.categories.find((c) => c.id === "c-a").envelopeBalance).toBe(-30);
+    expect(saved.reconcileLog[0]).toMatchObject({ pooled: 0, toppedUp: 2, returned: 0, fromUnallocated: 85 });
+    expect(saved.unallocatedBalance).toBe(415);
+    expect(saved.categories.find((c) => c.id === "c-a").envelopeBalance).toBe(0);
+    expect(saved.categories.find((c) => c.id === "c-b").envelopeBalance).toBe(0);
+  });
+
+  test("red that unallocated cannot cover carries over", async () => {
+    const onSave = renderWith({ unallocatedBalance: 0, categories: [env("c-a", "Medical", 20), env("c-b", "Groceries", -40)] });
+    await settle();
+    await runReconcile();
+
+    const saved = lastSave(onSave);
+    expect(saved.reconcileLog[0]).toMatchObject({ pooled: 20, toppedUp: 1, returned: 0 });
+    expect(saved.unallocatedBalance).toBe(0);
+    expect(saved.categories.find((c) => c.id === "c-b").envelopeBalance).toBe(-20);
   });
 
   test("the movement list goes to the automation webhook with the rest of the entry", async () => {
