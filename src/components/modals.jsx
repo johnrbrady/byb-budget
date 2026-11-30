@@ -3,6 +3,8 @@ import { PALETTE } from "../lib/constants.js";
 import { IconMoon, IconSun, IconClose } from "./Icons.jsx";
 import { askConfirm } from "./ConfirmDialog.jsx";
 import { CURRENCIES, householdSettings } from "../lib/utils.js";
+import { useAppContext } from "../app/appContext.js";
+import { AppSettingsSection } from "../app/AppSettingsSection.jsx";
 
 // Shown in Settings so anyone reporting a problem can say exactly which build
 // they are on (F-08). Both come from vite.config.js; tests have neither.
@@ -139,6 +141,10 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
 
   const mobile = styles.isMobile;
   const dark = styles.dark;
+  // In the iPhone app with the budget kept on the phone there is one person
+  // and no sign-in, so passwords, other users and signing out do not apply.
+  const app = useAppContext();
+  const phoneMode = app?.connection?.mode === "phone";
 
   const saveName = async () => {
     if (!nameVal.trim()) return;
@@ -312,6 +318,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
         {nameMsg && <div role="status" style={{ fontSize: 13, color: msgOk(nameMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 }}>{nameMsg}</div>}
 
         {/* Password */}
+        {!phoneMode && (<>
         <div style={sectionTitle}>Change password</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <input style={styles.input} type="password" autoComplete="current-password" aria-label="Current password" placeholder="Current password" value={curPwd} onChange={(e) => setCurPwd(e.target.value)} />
@@ -319,6 +326,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
           <button style={styles.button} onClick={savePwd} disabled={pwdLoading}>{pwdLoading ? "Saving…" : "Change password"}</button>
         </div>
         {pwdMsg && <div role="status" style={{ fontSize: 13, color: msgOk(pwdMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 }}>{pwdMsg}</div>}
+        </>)}
 
         {/* Appearance */}
         <div style={sectionTitle}>Appearance</div>
@@ -326,6 +334,9 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
           <button style={{ ...(dark ? styles.button : styles.buttonGhost), flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }} onClick={() => setTheme("dark")}><IconMoon size={15} /> Dark</button>
           <button style={{ ...(!dark ? styles.button : styles.buttonGhost), flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }} onClick={() => setTheme("light")}><IconSun size={15} /> Light</button>
         </div>
+
+        {/* The iPhone app's own settings (nothing on the web) */}
+        <AppSettingsSection styles={styles} sectionTitle={sectionTitle} />
 
         {/* Household: currency and time zone (owner and admins) */}
         {isAdmin && (
@@ -350,7 +361,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
               <button style={styles.button} onClick={saveHousehold} disabled={householdSaving || !householdChanged}>{householdSaving ? "Saving…" : "Save household settings"}</button>
             </div>
             {householdMsg && <div role="status" style={{ fontSize: 13, color: msgOk(householdMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 }}>{householdMsg}</div>}
-            {apiKeyNotice && (
+            {apiKeyNotice && !phoneMode && (
               <div data-testid="api-key-notice" style={{ fontSize: 13, marginTop: 10, padding: "10px 12px", borderRadius: 8, borderLeft: "4px solid var(--byb-warn)", background: "var(--byb-surface-sunken)", color: styles.text }}>
                 <strong>Suggestion:</strong> your integrations key (<code>BYB_API_KEY</code>) is shorter than the recommended {apiKeyNotice.length} characters. It still works, but a longer one is harder to guess. Change it in your app's settings when convenient, then update anything that uses it, such as n8n.
               </div>
@@ -359,7 +370,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
         )}
 
         {/* Admin: user management */}
-        {isAdmin && (
+        {isAdmin && !phoneMode && (
           <>
             <div style={sectionTitle}>User management</div>
             <div style={{ marginBottom: 16 }}>
@@ -409,7 +420,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
           </>
         )}
 
-        {onLogout && (
+        {onLogout && !phoneMode && (
           <>
             <div style={sectionTitle}>Account</div>
             <button data-testid="settings-sign-out" style={{ ...styles.buttonGhost, width: "100%", padding: "12px 14px", minHeight: 44, fontWeight: 600 }} onClick={onLogout}>Sign out</button>

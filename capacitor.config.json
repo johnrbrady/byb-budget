@@ -1,0 +1,12 @@
+{
+  "appId": "com.johnrbrady.bybbudget",
+  "appName": "BYB! Budget",
+  "webDir": "dist-app",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#FAFBF9"
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}

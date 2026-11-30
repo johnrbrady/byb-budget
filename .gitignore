@@ -21,3 +21,6 @@ history-import.xlsx
 schema.md
 wireframe.md
 claude.md
+
+# iPhone app build output (npm run build:app); Capacitor copies it into ios/
+dist-app/

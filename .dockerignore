@@ -7,3 +7,8 @@ data
 .gitignore
 .vscode
 *.log
+
+# iPhone app (not part of the server image)
+ios
+dist-app
+capacitor.config.json

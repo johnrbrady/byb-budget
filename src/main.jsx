@@ -408,8 +408,10 @@ if (rootElement) {
 }
 
 // PWA — register the service worker for production builds only (Vite dev
-// server and the SW cache don't mix well during development).
-if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
+// server and the SW cache don't mix well during development). The iPhone app
+// (src/app/) ships its files inside the app and has no service worker.
+const IS_PHONE_APP = typeof __BYB_APP__ !== "undefined" && __BYB_APP__;
+if (!IS_PHONE_APP && "serviceWorker" in navigator && process.env.NODE_ENV === "production") {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   });

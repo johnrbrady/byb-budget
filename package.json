@@ -13,7 +13,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "jest",
-    "money:dry-run": "node migrate-money.js --dry-run"
+    "money:dry-run": "node migrate-money.js --dry-run",
+    "build:app": "vite build --mode app",
+    "app:sync": "npm run build:app && cap sync ios"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -23,8 +25,15 @@
     "helmet": "^8.1.0"
   },
   "devDependencies": {
+    "@aparajita/capacitor-biometric-auth": "10.0.0",
     "@babel/preset-env": "^7.24.0",
     "@babel/preset-react": "^7.24.0",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/cli": "8.6.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.5",
+    "@capacitor/ios": "8.6.2",
+    "@capacitor/share": "8.0.3",
     "@testing-library/jest-dom": "^6.4.0",
     "@testing-library/react": "^16.0.0",
     "@vitejs/plugin-react": "^4.3.0",

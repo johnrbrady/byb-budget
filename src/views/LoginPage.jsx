@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { DEFAULT_USERS } from "../lib/constants.js";
 import { CURRENCIES } from "../lib/utils.js";
 import { useIsMobile } from "../hooks/useIsMobile.js";
+import { useAppContext } from "../app/appContext.js";
 
 // bcrypt reads only the first 72 bytes of a password, so the server refuses
 // longer ones. Counted in bytes, not characters: an emoji is four.
@@ -75,6 +76,8 @@ export function LoginPage({ onLogin }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const isMobile = useIsMobile();
+  // In the iPhone app, which server this is and a way to pick another.
+  const app = useAppContext();
 
   // Users for the picker, and whether this is a brand-new household.
   useEffect(() => {
@@ -282,6 +285,17 @@ export function LoginPage({ onLogin }) {
               {loading ? "Signing in…" : `Sign in as ${selectedUser?.name || ""}`}
             </button>
           </form>
+        )}
+
+        {app?.connection?.mode === "server" && (
+          <div data-testid="login-server" style={{ textAlign: "center", fontSize: 13, color: "var(--byb-text-muted)", marginTop: 18, lineHeight: 1.6 }}>
+            Connected to <span style={{ wordBreak: "break-all" }}>{app.connection.url}</span>
+            <br />
+            <button type="button" data-testid="login-change-server" onClick={app.changeConnection}
+              style={{ border: "none", background: "transparent", color: "var(--byb-primary-text)", fontSize: 13, fontWeight: 600, cursor: "pointer", padding: "10px 12px", minHeight: 44, textDecoration: "underline" }}>
+              Change server
+            </button>
+          </div>
         )}
       </div>
     </div>
