@@ -17,8 +17,10 @@ test('sends other websites, mail, phone, and cleartext http to the system browse
   expect(decideNavigation('http://example.com', server)).toBe('external');
 });
 
-test('drops javascript and cleartext subframes, and allows https subframes', () => {
+test('drops script and file schemes, blocks cleartext subframes, and allows https subframes', () => {
   expect(decideNavigation('javascript:alert(1)', server)).toBe('block');
+  expect(decideNavigation('vbscript:msgbox(1)', server)).toBe('block');
+  expect(decideNavigation('file:///etc/passwd', server)).toBe('block');
   expect(decideNavigation('http://cdn.example/x.js', server, false)).toBe('block');
   expect(decideNavigation('https://cdn.example/frame', server, false)).toBe('allow');
 });
