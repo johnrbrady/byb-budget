@@ -7,3 +7,6 @@ data
 .gitignore
 .vscode
 *.log
+
+# The iPhone shell is not part of the server image.
+mobile
