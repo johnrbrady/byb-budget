@@ -5,6 +5,21 @@ export const HTTP_REJECTED_MESSAGE =
 const OTHER_SCHEME_MESSAGE = 'Enter an https:// address. Other schemes are not accepted.';
 const MAX_LENGTH = 2048;
 
+/**
+ * A host with a port (`byb.example.ts.net:8443`, `localhost:3001`) has a colon
+ * but no scheme. A real scheme is `https://...` or `javascript:alert(1)`.
+ */
+function hasExplicitScheme(value: string): boolean {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return true;
+  const match = /^([a-z][a-z0-9+.-]*):(.*)$/i.exec(value);
+  if (!match) return false;
+  const scheme = match[1] ?? '';
+  const rest = match[2] ?? '';
+  if (scheme.includes('.')) return false;
+  if (/^\d{1,5}$/.test(rest)) return false;
+  return scheme.length > 0;
+}
+
 export type ParsedServerUrl =
   | { ok: true; url: string; host: string }
   | { ok: false; message: string };
@@ -21,7 +36,7 @@ export function parseServerUrl(input: string): ParsedServerUrl {
   if (/^http:/i.test(trimmed)) return { ok: false, message: HTTP_REJECTED_MESSAGE };
 
   let candidate = trimmed;
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(candidate)) candidate = `https://${candidate}`;
+  if (!hasExplicitScheme(candidate)) candidate = `https://${candidate}`;
 
   let url: URL;
   try {

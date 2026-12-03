@@ -13,11 +13,26 @@ test('keeps an https origin and drops a trailing slash and hash', () => {
   });
 });
 
-test('treats a host with no scheme as https', () => {
+test('treats a host with no scheme as https, including a port', () => {
   expect(parseServerUrl('byb.example.ts.net')).toEqual({
     ok: true,
     url: 'https://byb.example.ts.net',
     host: 'byb.example.ts.net',
+  });
+  expect(parseServerUrl('byb.example.ts.net:8443')).toEqual({
+    ok: true,
+    url: 'https://byb.example.ts.net:8443',
+    host: 'byb.example.ts.net:8443',
+  });
+  expect(parseServerUrl('localhost:3001')).toEqual({
+    ok: true,
+    url: 'https://localhost:3001',
+    host: 'localhost:3001',
+  });
+  expect(parseServerUrl('byb.example.ts.net:8443/budget')).toEqual({
+    ok: true,
+    url: 'https://byb.example.ts.net:8443/budget',
+    host: 'byb.example.ts.net:8443',
   });
 });
 
