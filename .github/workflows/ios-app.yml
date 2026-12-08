@@ -17,8 +17,11 @@ on:
         default: false
 
 jobs:
+  # macos-26-intel, not macos-latest: on 9 Dec 2026 the Arm Macs behind
+  # macos-latest were short and three runs were cancelled unstarted. This
+  # image has the same Xcode (26.6 default), which App Store uploads need.
   simulator-build:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     permissions:
       contents: read
     steps:
@@ -57,7 +60,7 @@ jobs:
   testflight:
     if: github.event_name == 'workflow_dispatch' && inputs.upload
     needs: simulator-build
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     permissions:
       contents: read
     env:
