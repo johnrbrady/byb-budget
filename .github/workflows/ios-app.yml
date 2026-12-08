@@ -100,8 +100,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/asc"
           printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
 
-      # Signing is automatic: Xcode uses the API key to fetch or create the
-      # distribution certificate and profile for au.com.bradyoffice.byb.
+      # The archive is left unsigned. Signing it here would need a development
+      # profile, and Apple issues those only to accounts with a registered
+      # device (the 9 Dec run failed for that). The export step below signs
+      # for the App Store with Apple's cloud-managed distribution certificate,
+      # using the API key, for au.com.bradyoffice.byb.
       # The build number is the workflow run number, so every upload is new.
       - name: Archive
         run: |
@@ -117,6 +120,7 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}"
 
       - name: Upload to TestFlight
