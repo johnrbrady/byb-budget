@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { DEFAULT_USERS, DEFAULT_CATEGORIES, INCIDENTALS_CAT, SAVINGS_CAT, VIEW_ORDER } from "./lib/constants.js";
-import { uid, fmtAUD, monthKey, todayISO, dayOfMonth, genMonthRange, setHouseholdSettings } from "./lib/utils.js";
+import { uid, fmtAUD, monthKey, todayISO, dateInHousehold, dayOfMonth, genMonthRange, setHouseholdSettings } from "./lib/utils.js";
 import { MONEY_SCALE, parseImportedAUDToCents, reconcileEntryToDollars, toCentsDocument, toDollarsDocument } from "../money-schema.js";
 import { applyTxEffect, saveTransactionEffect, envelopeFillPlan, applyEnvelopeFill, fillNeed, fillAllPlan, removeEnvelope, reconcileLedger, applyOpeningBalances, applyResetBalances, applySetUnallocated, householdTotal } from "./lib/money.js";
 import { buildStyles } from "./styles/buildStyles.js";
@@ -34,13 +34,12 @@ const UI_KEY = "byb_ui";
 const readUi = () => { try { return JSON.parse(sessionStorage.getItem(UI_KEY) || "null") || {}; } catch { return {}; } };
 const writeUi = (ui) => { try { sessionStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch { /* private mode */ } };
 
-// With nothing chosen on this device, follow the phone's own light/dark
-// setting (F-36) instead of always starting light.
+// With nothing chosen on this device, start in light: John's choice on
+// 8 Dec 2026, replacing F-36 (follow the phone). The Light and Dark buttons in
+// Settings still choose, and the choice is kept on this device.
 const initialTheme = () => {
   try {
-    const saved = localStorage.getItem("byb_theme");
-    if (saved) return saved;
-    return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return localStorage.getItem("byb_theme") === "dark" ? "dark" : "light";
   } catch { return "light"; }
 };
 
@@ -187,6 +186,8 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
     const el = document.documentElement;
     el.classList.add("byb-theme-switching");
     el.dataset.theme = theme;
+    // The browser's own bar follows the chosen theme, not the phone's.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#121412" : "#7FB069");
     // Whether a transition starts is decided at style recalculation, so the
     // recalculation has to happen while the guard is up. Reading offsetWidth
     // forces it synchronously — without it the guard going up, the theme
@@ -1027,13 +1028,20 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
       if (!Array.isArray(parsed)) throw new Error("Expected a JSON array of transactions");
       const incomeCatId = categories.find((c) => c.type === "income")?.id || "";
       const expenseCatId = categories.find((c) => c.type === "expense")?.id || "";
+      // A row that isn't a transaction, or whose amount can't be read, is
+      // skipped and counted like any other row that can't be used, rather
+      // than failing the whole paste.
       let rounded = 0;
-      const valid = parsed
-        .filter((t) => t.date && t.amount)
-        .map((t) => {
-          const imported = parseImportedAUDToCents(Math.abs(Number(t.amount)));
-          if (imported.rounded) rounded++;
-          return ({
+      let invalid = 0;
+      const valid = [];
+      for (const t of parsed) {
+        if (!t || typeof t !== "object") { invalid++; continue; }
+        if (!t.date || !t.amount) continue;
+        let imported;
+        try { imported = parseImportedAUDToCents(Math.abs(Number(t.amount))); } catch { invalid++; continue; }
+        if (imported.cents <= 0) continue;
+        if (imported.rounded) rounded++;
+        valid.push({
           id: t.id ? String(t.id) : uid(),
           date: String(t.date),
           amount: imported.cents,
@@ -1045,9 +1053,9 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
           allocations: [],
           addedBy: t.addedBy || activeUserId,
           createdAt: t.createdAt || new Date().toISOString(),
-        }); })
-        .filter((t) => t.amount > 0);
-      return importTransactions(valid, { rounded }).ok;
+        });
+      }
+      return importTransactions(valid, { rounded, invalid }).ok;
     } catch (e) {
       showToast("Import failed: " + (e.message || "Invalid JSON"));
       return false;
@@ -1078,7 +1086,14 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
   // income minus spending, which ignored opening balances, resets and manual
   // corrections and so disagreed with the figure on Home (F-21).
   const runningBalance = householdTotal(ledger());
-  const lastUpdated = transactions.reduce((max, t) => (t.createdAt > max ? t.createdAt : max), "");
+  // The newest money entry: a transaction, a transfer or fill, a reconcile or
+  // an adjustment. Envelope and bill edits carry no time, so they can't count.
+  const lastUpdated = [
+    ...transactions.map((t) => t.createdAt),
+    ...transfers.map((t) => t.createdAt),
+    ...reconcileLog.map((r) => r.at),
+    ...adjustments.map((a) => a.at),
+  ].reduce((max, at) => (typeof at === "string" && at > max ? at : max), "");
 
   const todayMo = todayISO().slice(0, 7);
   const [ty] = todayMo.split("-").map(Number);
@@ -1234,7 +1249,7 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
         <div style={styles.footer}>
           <span>Total held: <strong style={{ color: runningBalance >= 0 ? "var(--byb-ok)" : "var(--byb-over)" }} data-testid="running-balance">{fmtAUD(runningBalance)}</strong></span>
           <span style={{ fontSize: "var(--byb-text-xs)", color: styles.textMuted, textAlign: "center" }}>BYB! is for personal use only — not financial advice. Use at your own risk.</span>
-          <span>Active: {activeUser?.name}{lastUpdated ? ` · last updated ${lastUpdated.slice(0, 10)}` : ""}</span>
+          <span>Active: {activeUser?.name}{lastUpdated ? ` · last updated ${dateInHousehold(lastUpdated)}` : ""}</span>
         </div>
       </div>
       {settingsOpen && (
@@ -1276,7 +1291,10 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
         <WelcomeModal onClose={closeWelcome} styles={styles} />
       )}
       <ConfirmHost styles={styles} />
-      {toast && <div className="byb-toast" style={{ ...styles.toast, cursor: "pointer" }} data-testid="toast" role="status" onClick={() => setToast(null)}>{toast}</div>}
+      {toast && <div className="byb-toast" style={{ ...styles.toast, cursor: "pointer" }} data-testid="toast" onClick={() => setToast(null)}>{toast}</div>}
+      {/* Read aloud: VoiceOver often skips a live region that arrives already
+          holding its text, so this one is always on the page, unseen. */}
+      <div className="byb-sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="announcer">{toast || ""}</div>
     </div>
   );
 }

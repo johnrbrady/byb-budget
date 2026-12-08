@@ -228,12 +228,12 @@ export function TransactionsView({
     <>
       <div style={{ minWidth: 0 }}>
         <div style={styles.label}>From</div>
-        <input style={{ ...styles.input, minWidth: 0 }} type="date" value={txFilters.start || ""} data-testid="tx-range-start"
+        <input aria-label="From" style={{ ...styles.input, minWidth: 0 }} type="date" value={txFilters.start || ""} data-testid="tx-range-start"
           onChange={(e) => setTxFilters({ ...txFilters, start: e.target.value })} />
       </div>
       <div style={{ minWidth: 0 }}>
         <div style={styles.label}>To</div>
-        <input style={{ ...styles.input, minWidth: 0 }} type="date" value={txFilters.end || ""} data-testid="tx-range-end"
+        <input aria-label="To" style={{ ...styles.input, minWidth: 0 }} type="date" value={txFilters.end || ""} data-testid="tx-range-end"
           onChange={(e) => setTxFilters({ ...txFilters, end: e.target.value })} />
       </div>
     </>
@@ -242,20 +242,20 @@ export function TransactionsView({
   const filterBar = (
     <div className="byb-panel" style={{ display: mobile ? "grid" : "flex", gridTemplateColumns: mobile ? "1fr 1fr" : undefined, gap: 8, marginBottom: 12, flexWrap: "wrap", alignItems: "center" }}>
       {!inEnvelopeView && (
-        <select style={styles.input} value={txFilters.type} data-testid="tx-filter-type" onChange={(e) => setTxFilters({ ...txFilters, type: e.target.value })}>
+        <select style={styles.input} value={txFilters.type} aria-label="Type" data-testid="tx-filter-type" onChange={(e) => setTxFilters({ ...txFilters, type: e.target.value })}>
           <option value="all">All types</option><option value="income">Income</option><option value="expense">Expense</option>
         </select>
       )}
-      <select style={styles.input} value={txFilters.categoryId} data-testid="tx-filter-category" onChange={(e) => setTxFilters({ ...txFilters, categoryId: e.target.value })}>
+      <select style={styles.input} value={txFilters.categoryId} aria-label="Category" data-testid="tx-filter-category" onChange={(e) => setTxFilters({ ...txFilters, categoryId: e.target.value })}>
         <option value="all">All categories</option>
         {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>
-      <select style={styles.input} value={txFilters.addedBy} data-testid="tx-filter-user" onChange={(e) => setTxFilters({ ...txFilters, addedBy: e.target.value })}>
+      <select style={styles.input} value={txFilters.addedBy} aria-label="Added by" data-testid="tx-filter-user" onChange={(e) => setTxFilters({ ...txFilters, addedBy: e.target.value })}>
         <option value="all">All users</option>
         {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
       </select>
       {dateRangeFields}
-      <input style={{ ...styles.input, gridColumn: mobile ? "span 2" : undefined }} placeholder="Search description" value={txFilters.search} onChange={(e) => setTxFilters({ ...txFilters, search: e.target.value })} data-testid="tx-search" />
+      <input style={{ ...styles.input, gridColumn: mobile ? "span 2" : undefined }} placeholder="Search description" value={txFilters.search} onChange={(e) => setTxFilters({ ...txFilters, search: e.target.value })} aria-label="Search description" data-testid="tx-search" />
       <button style={{ ...styles.buttonGhost, gridColumn: mobile ? "span 2" : undefined }} onClick={clearFilters} data-testid="tx-clear-filters">Clear filters</button>
     </div>
   );
@@ -392,20 +392,20 @@ export function TransactionsView({
       ) : (
         <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap", alignItems: "flex-end" }}>
           {!inEnvelopeView && (
-            <select style={{ ...styles.input, minWidth: 130, width: "auto" }} value={txFilters.type} data-testid="tx-filter-type" onChange={(e) => setTxFilters({ ...txFilters, type: e.target.value })}>
+            <select style={{ ...styles.input, minWidth: 130, width: "auto" }} value={txFilters.type} aria-label="Type" data-testid="tx-filter-type" onChange={(e) => setTxFilters({ ...txFilters, type: e.target.value })}>
               <option value="all">All types</option><option value="income">Income</option><option value="expense">Expense</option>
             </select>
           )}
-          <select style={{ ...styles.input, minWidth: 180, width: "auto" }} value={txFilters.categoryId} data-testid="tx-filter-category" onChange={(e) => setTxFilters({ ...txFilters, categoryId: e.target.value })}>
+          <select style={{ ...styles.input, minWidth: 180, width: "auto" }} value={txFilters.categoryId} aria-label="Category" data-testid="tx-filter-category" onChange={(e) => setTxFilters({ ...txFilters, categoryId: e.target.value })}>
             <option value="all">All categories</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <select style={{ ...styles.input, minWidth: 130, width: "auto" }} value={txFilters.addedBy} data-testid="tx-filter-user" onChange={(e) => setTxFilters({ ...txFilters, addedBy: e.target.value })}>
+          <select style={{ ...styles.input, minWidth: 130, width: "auto" }} value={txFilters.addedBy} aria-label="Added by" data-testid="tx-filter-user" onChange={(e) => setTxFilters({ ...txFilters, addedBy: e.target.value })}>
             <option value="all">All users</option>
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
           {dateRangeFields}
-          <input style={{ ...styles.input, minWidth: 160, flex: 1 }} placeholder="Search description" value={txFilters.search} onChange={(e) => setTxFilters({ ...txFilters, search: e.target.value })} data-testid="tx-search" />
+          <input style={{ ...styles.input, minWidth: 160, flex: 1 }} placeholder="Search description" value={txFilters.search} onChange={(e) => setTxFilters({ ...txFilters, search: e.target.value })} aria-label="Search description" data-testid="tx-search" />
           <button style={styles.buttonGhost} onClick={clearFilters} data-testid="tx-clear-filters">Clear</button>
           <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
             <button style={{ ...styles.buttonGhost, borderColor: PALETTE.primary, color: "var(--byb-text)", display: "inline-flex", alignItems: "center", gap: 6 }}

@@ -7,7 +7,7 @@ import { createContext, useContext } from "react";
 //   connection: { mode: "phone" } | { mode: "server", url },
 //   appVersion: string,
 //   changeConnection(): void,            // back to the start screen
-//   saveBackup(): Promise<void>,         // phone mode
+//   saveBackup(): Promise<"shared" | "cancelled" | "downloaded">, // phone mode
 //   restoreBackup(file): Promise<{ok, error?}>, // phone mode
 //   startMoveToServer(): void,           // phone mode
 //   lock: { available: boolean, label: string, enabled: boolean, setEnabled(on): Promise<{ok, error?}> },

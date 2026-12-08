@@ -9,6 +9,8 @@ export function AppSettingsSection({ styles, sectionTitle }) {
   const fileRef = useRef(null);
   const [message, setMessage] = useState("");
   const [lockBusy, setLockBusy] = useState(false);
+  const [done, setDone] = useState("");
+  const [backingUp, setBackingUp] = useState(false);
   if (!app) return null;
 
   const onPhone = app.connection?.mode === "phone";
@@ -26,8 +28,27 @@ export function AppSettingsSection({ styles, sectionTitle }) {
       danger: true,
     });
     if (!ok) return;
+    setDone("");
     const result = await app.restoreBackup(await file.text());
     if (!result.ok) setMessage(result.error);
+  };
+
+  // One backup at a time. Closing the share sheet says nothing: it isn't a
+  // problem, and nothing was saved.
+  const backup = async () => {
+    if (backingUp) return;
+    setMessage("");
+    setDone("");
+    setBackingUp(true);
+    try {
+      const outcome = await app.saveBackup();
+      if (outcome === "shared") setDone("Backup saved.");
+      else if (outcome === "downloaded") setDone("Backup downloaded.");
+    } catch {
+      setMessage("The backup couldn't be saved. Try again.");
+    } finally {
+      setBackingUp(false);
+    }
   };
 
   const switchPlace = async () => {
@@ -60,9 +81,9 @@ export function AppSettingsSection({ styles, sectionTitle }) {
 
       {onPhone && (
         <>
-          <button data-testid="app-backup" style={row} onClick={async () => { setMessage(""); try { await app.saveBackup(); } catch { setMessage("The backup couldn't be saved. Try again."); } }}>
+          <button data-testid="app-backup" style={row} onClick={backup} aria-busy={backingUp ? "true" : undefined}>
             <span style={{ fontWeight: 600, fontSize: 13 }}>Save a backup</span>
-            <span style={hint}>Keep it in Files, iCloud Drive or email it to yourself</span>
+            <span style={hint}>{backingUp ? "Making the backup…" : "Keep it in Files, iCloud Drive or email it to yourself"}</span>
           </button>
           <button data-testid="app-restore" style={row} onClick={() => fileRef.current?.click()}>
             <span style={{ fontWeight: 600, fontSize: 13 }}>Restore from a backup</span>
@@ -96,6 +117,7 @@ export function AppSettingsSection({ styles, sectionTitle }) {
       </button>
 
       {message && <div role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)", marginTop: 4 }}>{message}</div>}
+      <div role="status" style={done ? { fontSize: 13, color: "var(--byb-ok-text)", marginTop: 4 } : undefined}>{done}</div>
     </div>
   );
 }

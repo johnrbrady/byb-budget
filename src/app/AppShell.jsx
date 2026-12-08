@@ -363,7 +363,8 @@ export function AppShell() {
     changeConnection: () => { clearConnection(); setConnection(null); window.location.reload(); },
     saveBackup: async () => {
       const doc = await store.load();
-      if (doc) await shareBackup(makeBackup(doc, { appVersion: APP_VERSION }));
+      if (!doc) throw new Error("No budget on this phone to back up");
+      return shareBackup(makeBackup(doc, { appVersion: APP_VERSION }));
     },
     restoreBackup: async (text) => {
       const result = readBackup(text);

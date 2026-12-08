@@ -5,11 +5,9 @@ import { createRoot } from "react-dom/client";
 import { AppShell } from "./AppShell.jsx";
 
 // Match the budget screens' theme before they load, so the start screens don't
-// flash the wrong colours.
+// flash the wrong colours: light unless Dark was chosen in Settings.
 try {
-  const saved = localStorage.getItem("byb_theme");
-  const dark = saved ? saved === "dark" : window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.dataset.theme = localStorage.getItem("byb_theme") === "dark" ? "dark" : "light";
 } catch { /* default light */ }
 
 createRoot(document.getElementById("app-root")).render(

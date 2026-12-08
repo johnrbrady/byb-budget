@@ -62,11 +62,25 @@ export const currencySymbol = () =>
   (new Intl.NumberFormat(current.locale, { style: "currency", currency: current.currency, currencyDisplay: "narrowSymbol" })
     .formatToParts(0).find((p) => p.type === "currency") || { value: "$" }).value;
 
+// What people type in an amount box: "$1,500", "1,500.00", ".50", "5." or
+// "-$50". Each becomes the plain "1500.00" the reader takes. Anything else is
+// passed on unchanged, so it is still refused rather than read as $0.
+const TYPED_AMOUNT = /^(-?)\$?(\d{1,3}(?:,\d{3})+|\d*)(?:\.(\d{0,2}))?$/;
+export function plainAmount(value) {
+  const text = String(value ?? "").trim();
+  const match = TYPED_AMOUNT.exec(text);
+  if (!match) return text;
+  const [, sign, whole, fraction = ""] = match;
+  if (!whole && !fraction) return text;
+  return `${sign}${whole.replace(/,/g, "") || "0"}${fraction ? `.${fraction}` : ""}`;
+}
+
 export function parseAUDToCents(value, options) {
-  if (fractionDigits() === 0 && /[.,]\d/.test(String(value ?? ""))) {
+  const plain = plainAmount(value);
+  if (fractionDigits() === 0 && /\.\d/.test(plain)) {
     throw new TypeError(`${current.currency} has no cents. Enter a whole amount.`);
   }
-  return parseHundredths(value, options);
+  return parseHundredths(plain, options);
 }
 
 export { centsToInput, parseImportedAUDToCents };
@@ -90,11 +104,22 @@ export const MELBOURNE_TZ = "Australia/Melbourne";
 // en-CA renders dates as YYYY-MM-DD, the shape stored everywhere in this app.
 // Intl carries the daylight-saving rules, so AEST/AEDT is handled rather than
 // approximated with a fixed offset.
-export const todayISO = () => {
+const householdDateFormat = () => {
   if (!dateFormat) {
     dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: current.timeZone || MELBOURNE_TZ, year: "numeric", month: "2-digit", day: "2-digit" });
   }
-  return dateFormat.format(new Date());
+  return dateFormat;
+};
+
+export const todayISO = () => householdDateFormat().format(new Date());
+
+// The household's calendar date for a moment in time, such as a saved
+// createdAt. Slicing the stored UTC time gives the wrong day for part of
+// every day in Australia.
+export const dateInHousehold = (instant) => {
+  const when = new Date(instant);
+  if (Number.isNaN(when.getTime())) return "";
+  return householdDateFormat().format(when);
 };
 
 // "28 Nov", with the year only when it is not this year (F-35). Stored

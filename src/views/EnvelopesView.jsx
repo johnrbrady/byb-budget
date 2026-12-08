@@ -36,9 +36,14 @@ function EnvelopeCard({ c, styles, editingCat, dragId, dragOverId, dragHandlers,
       onTouchMove={lp.onTouchMove}
       onTouchEnd={lp.onTouchEnd}
       onTouchCancel={lp.onTouchCancel}
-      style={{ ...styles.card, display: "flex", flexDirection: "column", opacity: dragId === c.id ? 0.45 : 1, outline: dragOverId === c.id ? `2px solid ${PALETTE.primary}` : "none", transition: "opacity .15s, border-color .15s, box-shadow .15s, transform .1s", cursor: dragId ? "grabbing" : "grab" }}
+      style={{ ...styles.card, padding: "10px 14px", display: "flex", flexDirection: "column", opacity: dragId === c.id ? 0.45 : 1, outline: dragOverId === c.id ? `2px solid ${PALETTE.primary}` : "none", transition: "opacity .15s, border-color .15s, box-shadow .15s, transform .1s", cursor: dragId ? "grabbing" : "grab" }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+      {/* A short row (John, 8 Dec 2026), so a phone shows more envelopes at once:
+          name and amounts on one line, the bar under it, then the status with
+          Edit and Fill. The old colours, fonts and buttons are kept. */}
+      {/* The name keeps room for a word; if the tags and amounts don't fit
+          beside it, the amounts move to the next line. */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4, marginBottom: 6 }}>
         {/* data-swipe-ignore: this handle owns horizontal drags — it is where
             reordering starts, so the shell's tab swipe leaves it alone. The card
             body around it does not, which is why swipe was dead on this tab. */}
@@ -52,19 +57,19 @@ function EnvelopeCard({ c, styles, editingCat, dragId, dragOverId, dragHandlers,
           <IconDrag size={15} />
         </span>
         <span style={{ width: 10, height: 10, borderRadius: "50%", background: c.colour, flexShrink: 0 }} />
-        <span style={{ fontWeight: 600, flex: 1 }}>{c.name}</span>
+        <span style={{ fontWeight: 600, flex: "1 1 0", minWidth: 72, overflowWrap: "break-word" }}>{c.name}</span>
         {c.isAccumulating && <span style={{ fontSize: "var(--byb-text-xs)", padding: "2px 8px", borderRadius: 99, background: "var(--byb-surface-sunken)", color: "var(--byb-text)", fontWeight: 700 }}>Saving</span>}
         {c.protected && <span style={{ fontSize: "var(--byb-text-xs)", padding: "2px 8px", borderRadius: 99, background: "var(--byb-surface-sunken)", color: "var(--byb-text-muted)", fontWeight: 700 }}>Protected</span>}
-      </div>
-      {/* The card is an envelope, so it says how full it is. The number alone
-          told you what was in it but not whether that was a lot or nearly
-          nothing — which is the question actually being asked at a glance. */}
-      <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 6 }}>
-        <span style={{ fontSize: "var(--byb-text-xl)", fontWeight: 800, color: balColour, letterSpacing: -0.5 }}>
-          <AnimatedCurrency value={balance} />
-        </span>
-        <span style={{ fontSize: "var(--byb-text-sm)", color: styles.textMuted, fontVariantNumeric: "tabular-nums" }}>
-          / {fmtAUD(base)}
+        {/* The card is an envelope, so it says how full it is. The number alone
+            told you what was in it but not whether that was a lot or nearly
+            nothing, which is the question actually being asked at a glance. */}
+        <span style={{ display: "inline-flex", alignItems: "baseline", gap: 4, flexShrink: 0, whiteSpace: "nowrap", marginLeft: "auto" }}>
+          <span style={{ fontSize: 16, fontWeight: 800, color: balColour, letterSpacing: -0.3, fontVariantNumeric: "tabular-nums" }}>
+            <AnimatedCurrency value={balance} />
+          </span>
+          <span style={{ fontSize: "var(--byb-text-sm)", color: styles.textMuted, fontVariantNumeric: "tabular-nums" }}>
+            / {fmtAUD(base)}
+          </span>
         </span>
       </div>
       <div
@@ -75,17 +80,23 @@ function EnvelopeCard({ c, styles, editingCat, dragId, dragOverId, dragHandlers,
       >
         <div className="byb-meter-fill" data-testid={`env-meter-fill-${c.id}`} style={{ width: `${filled * 100}%`, background: balColour }} />
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: "var(--byb-text-xs)", color: styles.textMuted, margin: "6px 0 10px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--byb-text-xs)", color: styles.textMuted, marginTop: 8, marginBottom: target ? 8 : 0 }}>
         <span
           data-testid={`env-status-${c.id}`}
-          style={{ color: balColour, fontWeight: 700, background: statusSoft(status), padding: "2px 8px", borderRadius: "var(--byb-radius-pill)" }}
+          style={{ color: balColour, fontWeight: 700, background: statusSoft(status), padding: "2px 8px", borderRadius: "var(--byb-radius-pill)", whiteSpace: "nowrap", flexShrink: 0 }}
         >
           {STATUS_LABEL[status]}
         </span>
-        <span>{base > 0 ? `${Math.round(filled * 100)}% of ${fmtAUD(base)} a month` : "No monthly amount set"}{c.isAccumulating ? " · builds up" : ""}</span>
+        <span style={{ flex: 1, minWidth: 0 }}>{base > 0 ? `${Math.round(filled * 100)}% of ${fmtAUD(base)} a month` : "No monthly amount set"}{c.isAccumulating ? " · builds up" : ""}</span>
+        <span style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+          <button style={{ ...styles.buttonGhost, fontSize: 12, padding: "6px 12px" }} onClick={(e) => { e.stopPropagation(); onEdit(c); }}>Edit</button>
+          {canFill && (
+            <button style={{ ...styles.button, fontSize: 12, padding: "6px 12px" }} onClick={(e) => { e.stopPropagation(); onFill(c.id); }} title={`Add ${fmtAUD(fillNeed(c))} from Unallocated`}>Fill</button>
+          )}
+        </span>
       </div>
       {target && (
-        <div data-testid={`env-target-${c.id}`} style={{ background: "var(--byb-surface-sunken)", borderRadius: 6, padding: "8px 10px", marginBottom: 10, fontSize: 13 }}>
+        <div data-testid={`env-target-${c.id}`} style={{ background: "var(--byb-surface-sunken)", borderRadius: 6, padding: "8px 10px", fontSize: 13 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 5 }}>
             <strong>Target {fmtAUD(target.targetAmount)} by {target.targetDate}</strong>
             <strong style={{ color: targetColour, whiteSpace: "nowrap" }}>{targetLabel}</strong>
@@ -98,12 +109,6 @@ function EnvelopeCard({ c, styles, editingCat, dragId, dragOverId, dragHandlers,
           </span>
         </div>
       )}
-      <div style={{ marginTop: "auto", display: "flex", gap: 6 }}>
-        <button style={{ ...styles.buttonGhost, fontSize: 12, padding: "6px 12px", flex: 1 }} onClick={(e) => { e.stopPropagation(); onEdit(c); }}>Edit</button>
-        {canFill && (
-          <button style={{ ...styles.button, fontSize: 12, padding: "6px 12px", flex: 1 }} onClick={(e) => { e.stopPropagation(); onFill(c.id); }} title={`Add ${fmtAUD(fillNeed(c))} from Unallocated`}>Fill</button>
-        )}
-      </div>
     </div>
   );
 }
@@ -306,7 +311,7 @@ export function EnvelopesView({ categories, editingCat, setEditingCat, catFormOp
                     <div style={{ fontSize: "var(--byb-text-xs)", fontWeight: 600, color: styles.textMuted, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 4 }}>
                       {recurringAmt != null ? "Custom amount" : `Amount received (${currencySymbol()})`}
                     </div>
-                    <input
+                    <input aria-label={`${recurringAmt != null ? "Custom amount" : "Amount received"} for ${c.name}`}
                       style={styles.input}
                       type="number"
                       step="0.01"
@@ -346,7 +351,7 @@ export function EnvelopesView({ categories, editingCat, setEditingCat, catFormOp
 
       {/* Expense envelopes management */}
       <div style={styles.sectionTitle}>Expense envelopes</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12, alignItems: "start" }}>
         {expenseCats.map((c) => {
           if (editingCat?.id === c.id) return (
             <div key={c.id}>

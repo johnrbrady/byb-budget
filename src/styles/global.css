@@ -116,8 +116,13 @@
      The app header is position:sticky at top:0 and nothing else could know how
      tall it is, so anything that wants to pin underneath it slid beneath it
      instead. buildStyles gives the header exactly this height, which makes the
-     token true by construction rather than by a measurement that drifts. */
-  --byb-header-h: 69px;
+     token true by construction rather than by a measurement that drifts.
+     On an iPhone the page runs under the clock and the camera cut-out
+     (viewport-fit=cover), so the header also covers the status bar area and
+     keeps its buttons below it: --byb-header-bar-h is the bar itself,
+     --byb-header-h the whole header. */
+  --byb-header-bar-h: 69px;
+  --byb-header-h: calc(var(--byb-header-bar-h) + env(safe-area-inset-top, 0px));
   --byb-bottom-nav-h: 64px;
 
   /* Responsive metrics. These are the same decision at two sizes, so they are
@@ -145,7 +150,7 @@
 
 @media (max-width: 767px) {
   :root {
-    --byb-header-h: 53px;
+    --byb-header-bar-h: 53px;
     --byb-gutter: 14px;
     --byb-content-pad: 16px 12px;
     --byb-card-pad: 14px;
@@ -599,4 +604,17 @@ html.byb-theme-switching *::after {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Text for screen readers only: on the page, never seen. */
+.byb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

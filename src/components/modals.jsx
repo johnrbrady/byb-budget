@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { PALETTE } from "../lib/constants.js";
 import { IconMoon, IconSun, IconClose } from "./Icons.jsx";
 import { askConfirm } from "./ConfirmDialog.jsx";
@@ -37,7 +37,7 @@ function TemporaryPassword({ credential, styles }) {
         {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
           <button type="button" style={{ ...styles.buttonGhost, minHeight: 44 }} onClick={share}>Share…</button>
         )}
-        {copied && <span role="status" style={{ alignSelf: "center", fontSize: 13, color: styles.textMuted }}>{copied}</span>}
+        <span role="status" style={copied ? { alignSelf: "center", fontSize: 13, color: styles.textMuted } : undefined}>{copied}</span>
       </div>
       <div style={{ fontSize: 13, color: styles.textMuted, marginTop: 8 }}>
         It is shown only once. {credential.name} will choose their own password when they first sign in. It stops working after 7 days.
@@ -122,6 +122,10 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
   const [addUserLoading, setAddUserLoading] = useState(false);
   const [addUserMsg, setAddUserMsg] = useState("");
   const [temporaryCredential, setTemporaryCredential] = useState(null);
+  const [resettingId, setResettingId] = useState(null);
+  // One reset at a time: a second press while one is under way would reset
+  // the password again and replace the temporary password just shown.
+  const resetBusy = useRef(false);
   const [apiKeyNotice, setApiKeyNotice] = useState(null);
 
   // A short integrations key still works (DEC-028); the owner is reminded here
@@ -209,29 +213,37 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
   };
 
   const resetUserPassword = async (target) => {
-    const confirmed = await askConfirm({
-      title: `Reset ${target.name}'s password?`,
-      message: "Their active sessions will be signed out. You will need to give them the new temporary password.",
-      confirmLabel: "Reset password",
-      danger: true,
-    });
-    if (!confirmed) return;
-    setAddUserMsg("");
-    setTemporaryCredential(null);
+    if (resetBusy.current) return;
+    resetBusy.current = true;
     try {
-      const res = await fetch("/api/admin/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
-        body: JSON.stringify({ targetUserId: target.id }),
+      const confirmed = await askConfirm({
+        title: `Reset ${target.name}'s password?`,
+        message: "Their active sessions will be signed out. You will need to give them the new temporary password.",
+        confirmLabel: "Reset password",
+        danger: true,
       });
-      const data = await res.json();
-      if (res.ok) {
-        setAddUserMsg(`${target.name}'s password was reset! Their active sessions were signed out.`);
-        setTemporaryCredential({ name: target.name, password: data.temporaryPassword });
-      } else {
-        setAddUserMsg(data.error || "Failed");
-      }
-    } catch { setAddUserMsg("Can't reach BYB! right now. Check your connection and try again."); }
+      if (!confirmed) return;
+      setResettingId(target.id);
+      setAddUserMsg("");
+      setTemporaryCredential(null);
+      try {
+        const res = await fetch("/api/admin/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
+          body: JSON.stringify({ targetUserId: target.id }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setAddUserMsg(`${target.name}'s password was reset! Their active sessions were signed out.`);
+          setTemporaryCredential({ name: target.name, password: data.temporaryPassword });
+        } else {
+          setAddUserMsg(data.error || "Failed");
+        }
+      } catch { setAddUserMsg("Can't reach BYB! right now. Check your connection and try again."); }
+    } finally {
+      resetBusy.current = false;
+      setResettingId(null);
+    }
   };
 
   const setUserRole = async (targetId, role) => {
@@ -312,10 +324,10 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <input style={{ ...styles.input, flex: 1 }} value={nameVal} onChange={(e) => setNameVal(e.target.value)} placeholder="Display name" onKeyDown={(e) => { if (e.key === "Enter") saveName(); }} />
+          <input aria-label="Display name" style={{ ...styles.input, flex: 1 }} value={nameVal} onChange={(e) => setNameVal(e.target.value)} placeholder="Display name" onKeyDown={(e) => { if (e.key === "Enter") saveName(); }} />
           <button style={{ ...styles.button, whiteSpace: "nowrap" }} onClick={saveName} disabled={nameLoading}>{nameLoading ? "…" : "Save name"}</button>
         </div>
-        {nameMsg && <div role="status" style={{ fontSize: 13, color: msgOk(nameMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 }}>{nameMsg}</div>}
+        <div role="status" style={nameMsg ? { fontSize: 13, color: msgOk(nameMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 } : undefined}>{nameMsg}</div>
 
         {/* Password */}
         {!phoneMode && (<>
@@ -325,7 +337,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
           <input style={styles.input} type="password" autoComplete="new-password" aria-label="New password" placeholder="New password (at least 8 characters)" value={newPwd} onChange={(e) => setNewPwd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") savePwd(); }} />
           <button style={styles.button} onClick={savePwd} disabled={pwdLoading}>{pwdLoading ? "Saving…" : "Change password"}</button>
         </div>
-        {pwdMsg && <div role="status" style={{ fontSize: 13, color: msgOk(pwdMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 }}>{pwdMsg}</div>}
+        <div role="status" style={pwdMsg ? { fontSize: 13, color: msgOk(pwdMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 } : undefined}>{pwdMsg}</div>
         </>)}
 
         {/* Appearance */}
@@ -360,7 +372,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
               </div>
               <button style={styles.button} onClick={saveHousehold} disabled={householdSaving || !householdChanged}>{householdSaving ? "Saving…" : "Save household settings"}</button>
             </div>
-            {householdMsg && <div role="status" style={{ fontSize: 13, color: msgOk(householdMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 }}>{householdMsg}</div>}
+            <div role="status" style={householdMsg ? { fontSize: 13, color: msgOk(householdMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 } : undefined}>{householdMsg}</div>
             {apiKeyNotice && !phoneMode && (
               <div data-testid="api-key-notice" style={{ fontSize: 13, marginTop: 10, padding: "10px 12px", borderRadius: 8, borderLeft: "4px solid var(--byb-warn)", background: "var(--byb-surface-sunken)", color: styles.text }}>
                 <strong>Suggestion:</strong> your integrations key (<code>BYB_API_KEY</code>) is shorter than the recommended {apiKeyNotice.length} characters. It still works, but a longer one is harder to guess. Change it in your app's settings when convenient, then update anything that uses it, such as n8n.
@@ -385,8 +397,8 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
                     </div>
                     {u.id !== activeUserId && u.role !== "owner" && (
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                        <button style={{ ...styles.buttonGhost, fontSize: 13, padding: "8px 12px", minHeight: 44, whiteSpace: "nowrap" }} onClick={() => resetUserPassword(u)}>
-                          Reset password
+                        <button style={{ ...styles.buttonGhost, fontSize: 13, padding: "8px 12px", minHeight: 44, whiteSpace: "nowrap" }} onClick={() => resetUserPassword(u)} aria-busy={resettingId === u.id ? "true" : undefined}>
+                          {resettingId === u.id ? "Resetting…" : "Reset password"}
                         </button>
                         <button style={{ ...styles.buttonGhost, fontSize: 13, padding: "8px 12px", minHeight: 44, whiteSpace: "nowrap" }} onClick={() => setUserRole(u.id, isAdminUser ? "member" : "admin")}>
                           {isAdminUser ? "Remove admin" : "Make admin"}
@@ -400,7 +412,7 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
             {roleMsg && <div role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)", marginBottom: 10 }}>{roleMsg}</div>}
             <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 10 }}>Add new user</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <input style={styles.input} placeholder="Name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} />
+              <input aria-label="New user's name" style={styles.input} placeholder="Name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} />
               <div>
                 <div style={styles.label}>Colour</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -409,13 +421,13 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
                   ))}
                 </div>
               </div>
-              <select style={styles.input} value={newUserRole} onChange={(e) => setNewUserRole(e.target.value)}>
+              <select aria-label="Role" style={styles.input} value={newUserRole} onChange={(e) => setNewUserRole(e.target.value)}>
                 <option value="member">Member</option>
                 <option value="admin">Admin</option>
               </select>
               <button style={styles.button} onClick={addUser} disabled={addUserLoading || !newUserName.trim()}>{addUserLoading ? "Adding…" : "Add user"}</button>
             </div>
-            {addUserMsg && <div role="status" style={{ fontSize: 13, color: msgOk(addUserMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 }}>{addUserMsg}</div>}
+            <div role="status" style={addUserMsg ? { fontSize: 13, color: msgOk(addUserMsg) ? "var(--byb-ok-text)" : "var(--byb-over-text)", marginTop: 5 } : undefined}>{addUserMsg}</div>
             {temporaryCredential && <TemporaryPassword credential={temporaryCredential} styles={styles} />}
           </>
         )}
@@ -483,7 +495,7 @@ export function NameSetupModal({ authToken, activeUserId, onComplete, onSkip, st
         </div>
         <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6, color: styles.text }}>What should we call you?</div>
         <div style={{ fontSize: 13, color: styles.textMuted, marginBottom: 16 }}>You can always change this later in Settings.</div>
-        <input
+        <input aria-label="Your name"
           style={{ ...styles.input, marginBottom: 12 }}
           placeholder="Your name (e.g. Alex)"
           value={name}

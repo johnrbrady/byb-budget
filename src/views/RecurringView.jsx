@@ -28,7 +28,7 @@ export function RecurringView({ recurring, categories, users, categoriesById, ac
           <button style={styles.button} onClick={() => { setEditingRule(null); setRuleFormOpen(true); }}>Add bill</button>
         </div>
       )}
-      {(ruleFormOpen || editingRule) && <RuleForm rule={editingRule} categories={categories} users={users} activeUserId={activeUserId} onSave={saveRule} onCancel={() => { setRuleFormOpen(false); setEditingRule(null); }}
+      {(ruleFormOpen || editingRule) && <RuleForm key={editingRule?.id || "new"} rule={editingRule} categories={categories} users={users} activeUserId={activeUserId} onSave={saveRule} onCancel={() => { setRuleFormOpen(false); setEditingRule(null); }}
         onDelete={editingRule ? async () => { const id = editingRule.id; const ok = await askConfirm({ title: "Delete this bill?", message: "Already-posted transactions are kept.", confirmLabel: "Delete", danger: true }); if (ok) { deleteRule(id); setEditingRule(null); } } : undefined}
         styles={styles} />}
       {mobile ? (

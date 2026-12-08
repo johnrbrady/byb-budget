@@ -89,8 +89,9 @@ export function buildStyles(theme, isMobile = false) {
       : { padding: "10px var(--byb-space-6)", cursor: "pointer", display: "flex", alignItems: "center", gap: "var(--byb-space-2)", borderLeft: `3px solid ${active ? T.primary : "transparent"}`, fontWeight: active ? 600 : 500, color: active ? T.text : T.textMuted, background: active ? T.primaryTint : "transparent" },
     main: { flex: 1, display: "flex", flexDirection: "column", minWidth: 0, paddingBottom: isMobile ? BOTTOM_NAV_H : 0 },
     // Fixed height, so --byb-header-h is what the header actually is and the
-    // sticky month headings underneath it can trust the number.
-    header: { display: "flex", alignItems: "center", justifyContent: "space-between", height: T.headerH, boxSizing: "border-box", padding: `0 ${T.gutter}`, borderBottom: `1px solid ${T.border}`, background: T.surface, position: "sticky", top: 0, zIndex: 10, gap: "var(--byb-space-2)" },
+    // sticky month headings underneath it can trust the number. The top
+    // padding is the iPhone's status bar area, which the header colours in.
+    header: { display: "flex", alignItems: "center", justifyContent: "space-between", height: T.headerH, boxSizing: "border-box", padding: `env(safe-area-inset-top, 0px) ${T.gutter} 0`, borderBottom: `1px solid ${T.border}`, background: T.surface, position: "sticky", top: 0, zIndex: 10, gap: "var(--byb-space-2)" },
     viewTitle: { fontSize: T.viewTitle, fontWeight: 700, letterSpacing: -0.3, display: "flex", alignItems: "center", gap: "var(--byb-space-2)", minWidth: 0 },
     headerRight: { display: "flex", alignItems: "center", gap: isMobile ? "var(--byb-space-2)" : "var(--byb-space-4)", flexShrink: 0 },
     monthSelect: { padding: "var(--byb-space-1) var(--byb-space-2)", borderRadius: T.radiusSm, border: `1px solid ${T.border}`, background: T.surface, color: T.text, fontSize: T.textMd, cursor: "pointer", maxWidth: isMobile ? 130 : "none" },

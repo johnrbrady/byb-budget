@@ -70,7 +70,8 @@ export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSub
     }
   }
 
-  const parsedSplits = splits.map((row) => ({ ...row, amount: parseInput(row.amount) }));
+  // A row left empty adds nothing; it doesn't stop Add income.
+  const parsedSplits = splits.map((row) => ({ ...row, amount: String(row.amount ?? "").trim() === "" ? 0 : parseInput(row.amount) }));
   const splitTotal = parsedSplits.reduce((s, row) => s + (row.amount || 0), 0);
   const splitRemaining = parsedAmount - splitTotal;
 
@@ -133,7 +134,7 @@ export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSub
         </button>
       </div>
       {newSource && (
-        <input
+        <input aria-label="Name the income stream"
           className="byb-panel"
           style={{ ...styles.input, marginBottom: 6 }}
           placeholder="Name the income stream (e.g. Etsy shop, Dividends)"
@@ -147,7 +148,7 @@ export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSub
       <div style={{ ...stepLabel, marginTop: 14 }}>2 · How much?</div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 6 }}>
         <div style={{ flex: 1, minWidth: 140 }}>
-          <input
+          <input aria-label="Amount"
             style={styles.input} type="number" step="0.01" min="0" inputMode="decimal" placeholder="0.00"
             value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="income-amount"
             aria-invalid={amountProblem ? "true" : undefined}
@@ -165,7 +166,7 @@ export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSub
           <input style={styles.input} type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date received" />
         </div>
       </div>
-      <input style={{ ...styles.input, marginBottom: 6 }} placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
+      <input aria-label="Description (optional)" style={{ ...styles.input, marginBottom: 6 }} placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
 
       {/* Step 3 — allocation */}
       <div style={{ ...stepLabel, marginTop: 14 }}>3 · Where should it go?</div>
@@ -188,11 +189,11 @@ export function AddIncomeFlow({ categories, recurring, unallocatedBalance, onSub
         <div className="byb-panel" style={{ marginBottom: 10 }}>
           {splits.map((row, i) => (
             <div key={i} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center" }}>
-              <select style={{ ...styles.input, flex: 2 }} value={row.catId}
+              <select aria-label={`Envelope ${i + 1}`} style={{ ...styles.input, flex: 2 }} value={row.catId}
                 onChange={(e) => setSplits((prev) => prev.map((r, j) => j === i ? { ...r, catId: e.target.value } : r))}>
                 {expenseCats.map((c) => <option key={c.id} value={c.id}>{c.name} ({fmtAUD(c.envelopeBalance || 0)})</option>)}
               </select>
-              <input style={{ ...styles.input, flex: 1, minWidth: 90 }} type="number" step="0.01" min="0" inputMode="decimal" placeholder="0.00"
+              <input aria-label={`Amount for envelope ${i + 1}`} style={{ ...styles.input, flex: 1, minWidth: 90 }} type="number" step="0.01" min="0" inputMode="decimal" placeholder="0.00"
                 value={row.amount}
                 onChange={(e) => setSplits((prev) => prev.map((r, j) => j === i ? { ...r, amount: e.target.value } : r))} />
               {splits.length > 1 && (

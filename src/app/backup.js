@@ -43,15 +43,25 @@ export function readBackup(text) {
   return { ok: true, budget, savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : null };
 }
 
-/** Hand a backup to the person: the iPhone share sheet, or a download in a browser. */
+/**
+ * Hand a backup to the person: the iPhone share sheet, or a download in a browser.
+ * @returns {Promise<"shared" | "cancelled" | "downloaded">} "cancelled" when the
+ *   person closed the share sheet without choosing anywhere to keep it.
+ */
 export async function shareBackup(backup, fileName = backupFileName()) {
   const text = JSON.stringify(backup, null, 2);
   if (isNativeApp()) {
     const { Filesystem, Directory, Encoding } = await import("@capacitor/filesystem");
     const { Share } = await import("@capacitor/share");
     const { uri } = await Filesystem.writeFile({ path: fileName, directory: Directory.Cache, data: text, encoding: Encoding.UTF8 });
-    await Share.share({ title: "BYB! backup", files: [uri] });
-    return;
+    try {
+      await Share.share({ title: "BYB! backup", files: [uri] });
+    } catch (error) {
+      // Closing the share sheet is a choice, not a failure.
+      if (/cancel/i.test(String(error?.message || error))) return "cancelled";
+      throw error;
+    }
+    return "shared";
   }
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const a = document.createElement("a");
@@ -61,6 +71,7 @@ export async function shareBackup(backup, fileName = backupFileName()) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return "downloaded";
 }
 
 /**

@@ -97,6 +97,11 @@ test("the runtime image needs no front-end packages and checks its own health", 
   expect(dockerfile).toMatch(/HEALTHCHECK[\s\S]*\/api\/health/);
   expect(dockerfile).toContain("reset-owner.js");
   expect(dockerfile).not.toMatch(/^USER /m);
+  // The build stage must not run from /app: the project's own app/ folder (the
+  // iPhone app's page) then replaces the web page in the image (8 Dec 2026).
+  const buildStage = dockerfile.slice(dockerfile.indexOf("AS build"), dockerfile.indexOf("Stage 2"));
+  expect(buildStage).toMatch(/^WORKDIR \/build\r?$/m);
+  expect(dockerfile).toContain("COPY --from=build /build/dist ./dist");
 });
 
 test("the compose file runs unprivileged and read-only", () => {

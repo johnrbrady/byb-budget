@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { PALETTE } from "../lib/constants.js";
 import { fmtAUD, todayISO, formatShortDate } from "../lib/utils.js";
 import { envelopeTarget } from "../lib/targets.js";
+import { fillNeed } from "../lib/money.js";
 import { filterTransactions, totals } from "../lib/txQuery.js";
 import { TxForm } from "../components/forms.jsx";
 import { AddIncomeFlow } from "../components/AddIncomeFlow.jsx";
@@ -132,7 +133,7 @@ export function Dashboard({
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", width: mobile ? "100%" : "auto" }}>
           <button style={{ ...styles.button, flex: mobile ? 1 : "none", fontSize: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}
-            onClick={() => { setTxFormOpen(false); setEditingTx(null); setIncomeFlowOpen((o) => !o); }} data-testid="add-income-btn">
+            onClick={() => { setTxFormOpen(false); setEditingTx(null); setIncomeEnvelopeId(null); setIncomeFlowOpen((o) => !o); }} data-testid="add-income-btn">
             <IconWallet size={15} /> Add Income
           </button>
           <button style={{ ...styles.buttonGhost, flex: mobile ? 1 : "none", fontSize: 13 }} onClick={() => { setIncomeFlowOpen(false); setEditingTx(null); setTxFormOpen(true); }}>+ Add Transaction</button>
@@ -232,7 +233,8 @@ export function Dashboard({
           actions={[
             ...((quickCat.baseAmount || 0) > 0 && onFillSingleEnvelope ? [{
               label: "Fill this envelope",
-              sub: `Adds ${fmtAUD(Math.max(0, (quickCat.baseAmount || 0) - Math.max(0, quickCat.envelopeBalance || 0)))} from Unallocated`,
+              // The same sum the fill uses, so a saving envelope shows what it will add.
+              sub: `Adds ${fmtAUD(fillNeed(quickCat))} from Unallocated`,
               icon: IconZap,
               onSelect: () => onFillSingleEnvelope(quickCat.id),
             }] : []),
@@ -254,7 +256,8 @@ export function Dashboard({
 
       {/* Last in the view's own subtree, so opening it moves nothing above it. */}
       {mobile && incomeFlowOpen && (
-        <IncomeSheet {...incomeFlowProps} onClose={() => setIncomeFlowOpen(false)} />
+        // Closing the sheet forgets the envelope it was opened for, as Cancel does.
+        <IncomeSheet {...incomeFlowProps} onClose={incomeFlowProps.onCancel} />
       )}
     </div>
   );

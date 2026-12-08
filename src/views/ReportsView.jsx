@@ -27,7 +27,7 @@ function UnallocatedEditor({ unallocatedBalance, onSetUnallocated, styles }) {
   }
   return (
     <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-      <input style={{ ...styles.input, width: 120 }} type="number" step="0.01" inputMode="decimal" value={val} autoFocus
+      <input aria-label="Unallocated amount" style={{ ...styles.input, width: 120 }} type="number" step="0.01" inputMode="decimal" value={val} autoFocus
         onChange={(e) => setVal(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }} />
       <button style={styles.button} onClick={commit}>Set</button>
@@ -441,9 +441,9 @@ My transactions and bank statement:
         {/* Inline add/edit form */}
         {assetForm !== null && (
           <div className="byb-panel" style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-            <input style={{ ...styles.input, flex: 2, minWidth: 140 }} placeholder="Asset name (e.g. Superannuation)" value={assetName} onChange={(e) => setAssetName(e.target.value)}
+            <input aria-label="Asset name" style={{ ...styles.input, flex: 2, minWidth: 140 }} placeholder="Asset name (e.g. Superannuation)" value={assetName} onChange={(e) => setAssetName(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") submitAsset(); if (e.key === "Escape") closeAssetForm(); }} autoFocus />
-            <input style={{ ...styles.input, flex: 1, minWidth: 120 }} type="number" step="0.01" inputMode="decimal" placeholder={`Value (${currencySymbol()})`} value={assetValue} onChange={(e) => setAssetValue(e.target.value)}
+            <input aria-label="Value" style={{ ...styles.input, flex: 1, minWidth: 120 }} type="number" step="0.01" inputMode="decimal" placeholder={`Value (${currencySymbol()})`} value={assetValue} onChange={(e) => setAssetValue(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") submitAsset(); if (e.key === "Escape") closeAssetForm(); }} />
             <button style={{ ...styles.button, whiteSpace: "nowrap" }} onClick={submitAsset}>{assetForm.id ? "Update" : "Add"}</button>
             <button style={{ ...styles.buttonGhost, whiteSpace: "nowrap" }} onClick={closeAssetForm}>Cancel</button>
@@ -471,8 +471,8 @@ My transactions and bank statement:
       {styles.isMobile ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: importOpen ? 0 : 16, overflow: "hidden" }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, overflow: "hidden" }}>
-            <div style={{ minWidth: 0 }}><div style={styles.label}>From</div><input style={{ ...styles.input, minWidth: 0 }} type="date" value={reportRange.start} onChange={(e) => setReportRange({ ...reportRange, start: e.target.value })} /></div>
-            <div style={{ minWidth: 0 }}><div style={styles.label}>To</div><input style={{ ...styles.input, minWidth: 0 }} type="date" value={reportRange.end} onChange={(e) => setReportRange({ ...reportRange, end: e.target.value })} /></div>
+            <div style={{ minWidth: 0 }}><div style={styles.label}>From</div><input aria-label="From" style={{ ...styles.input, minWidth: 0 }} type="date" value={reportRange.start} onChange={(e) => setReportRange({ ...reportRange, start: e.target.value })} /></div>
+            <div style={{ minWidth: 0 }}><div style={styles.label}>To</div><input aria-label="To" style={{ ...styles.input, minWidth: 0 }} type="date" value={reportRange.end} onChange={(e) => setReportRange({ ...reportRange, end: e.target.value })} /></div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <button style={{ ...styles.buttonGhost, textAlign: "center" }} onClick={() => { setImportOpen((o) => !o); setImportText(""); }}>
@@ -484,8 +484,8 @@ My transactions and bank statement:
         </div>
       ) : (
         <div style={{ display: "flex", gap: 8, marginBottom: importOpen ? 0 : 16, alignItems: "end", flexWrap: "wrap" }}>
-          <div><div style={styles.label}>From</div><input style={styles.input} type="date" value={reportRange.start} onChange={(e) => setReportRange({ ...reportRange, start: e.target.value })} /></div>
-          <div><div style={styles.label}>To</div><input style={styles.input} type="date" value={reportRange.end} onChange={(e) => setReportRange({ ...reportRange, end: e.target.value })} /></div>
+          <div><div style={styles.label}>From</div><input aria-label="From" style={styles.input} type="date" value={reportRange.start} onChange={(e) => setReportRange({ ...reportRange, start: e.target.value })} /></div>
+          <div><div style={styles.label}>To</div><input aria-label="To" style={styles.input} type="date" value={reportRange.end} onChange={(e) => setReportRange({ ...reportRange, end: e.target.value })} /></div>
           <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "flex-end" }}>
             <UnallocatedEditor unallocatedBalance={unallocatedBalance} onSetUnallocated={onSetUnallocated} styles={styles} />
             <button style={styles.buttonGhost} onClick={() => { setImportOpen((o) => !o); setImportText(""); }}>
@@ -571,7 +571,7 @@ My transactions and bank statement:
 
           <div style={{ marginBottom: 14 }}>
             <div style={styles.label}>Step 2 — Paste the JSON output from your AI here</div>
-            <textarea
+            <textarea aria-label="Paste the JSON output from your AI here"
               style={{ ...styles.input, minHeight: 120, fontFamily: "monospace", fontSize: 12, resize: "vertical" }}
               placeholder='[{"date":"2024-01-15","amount":85.50,"type":"expense","categoryId":"c-groceries","description":"Woolworths"}]'
               value={importText}

@@ -60,6 +60,8 @@ export function TxForm({ tx, categories, transactionHistory = [], activeUserId, 
   }
   const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(form.date || "");
   const [showProblems, setShowProblems] = useState(false);
+  // Zero saves nothing, so say so once Save is pressed.
+  if (!amountProblem && showProblems && parsedFormAmount === 0 && String(form.amount ?? "").trim() !== "") amountProblem = "Enter an amount more than zero";
   // What the envelope will hold once this is saved (F-16). Editing an expense
   // in the same envelope gives its old amount back first.
   const chosenCat = categories.find((c) => c.id === form.categoryId);
@@ -91,31 +93,31 @@ export function TxForm({ tx, categories, transactionHistory = [], activeUserId, 
   const cols = mobile ? "1fr 1fr" : (isIncome && !isTransfer) ? "repeat(6, 1fr)" : "repeat(5, 1fr)";
   return (
     <form className="byb-panel" onSubmit={submit} onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }} style={{ ...styles.card, marginBottom: 16, display: "grid", gridTemplateColumns: cols, gap: 10, ...style }} data-testid="tx-form">
-      <div style={mobile ? { gridColumn: "span 2" } : {}}><div style={styles.label}>Date</div><input style={styles.input} type="date" required aria-invalid={showProblems && !dateOk ? "true" : undefined} value={form.date || ""} onChange={(e) => setForm({ ...form, date: e.target.value })} data-testid="tx-date" />
+      <div style={mobile ? { gridColumn: "span 2" } : {}}><div style={styles.label}>Date</div><input aria-label="Date" style={styles.input} type="date" required aria-invalid={showProblems && !dateOk ? "true" : undefined} value={form.date || ""} onChange={(e) => setForm({ ...form, date: e.target.value })} data-testid="tx-date" />
         {showProblems && !dateOk && !isTransfer && <div role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)", marginTop: 4 }}>Choose a date</div>}</div>
       <div>
         <div style={styles.label}>Type</div>
-        <select style={styles.input} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value, categoryId: categories.find((c) => c.type === e.target.value)?.id || "", fromCatId: "", toCatId: "", allocatedEnvelopeId: "", allocations: [] })}>
+        <select aria-label="Type" style={styles.input} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value, categoryId: categories.find((c) => c.type === e.target.value)?.id || "", fromCatId: "", toCatId: "", allocatedEnvelopeId: "", allocations: [] })}>
           <option value="expense">Expense</option>
           <option value="income">Income</option>
           {!tx && <option value="transfer">Transfer</option>}
         </select>
       </div>
-      <div><div style={styles.label}>Amount</div><input style={styles.input} type="number" step="0.01" min="0" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required aria-invalid={amountProblem ? "true" : undefined} data-testid="tx-amount" />
+      <div><div style={styles.label}>Amount</div><input aria-label="Amount" style={styles.input} type="number" step="0.01" min="0" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required aria-invalid={amountProblem ? "true" : undefined} data-testid="tx-amount" />
         {amountProblem && <div role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)", marginTop: 4 }}>{amountProblem}</div>}
         {!amountProblem && afterLine && <div data-testid="tx-after" style={{ fontSize: 13, color: afterLine.endsWith("over") ? "var(--byb-over-text)" : styles.textMuted, marginTop: 4 }}>{afterLine}</div>}</div>
       {isTransfer ? (
         <>
           <div>
             <div style={styles.label}>From envelope</div>
-            <select style={styles.input} value={form.fromCatId} onChange={(e) => setForm({ ...form, fromCatId: e.target.value })} data-testid="tx-from">
+            <select aria-label="From envelope" style={styles.input} value={form.fromCatId} onChange={(e) => setForm({ ...form, fromCatId: e.target.value })} data-testid="tx-from">
               <option value="">Select envelope…</option>
               {expenseCats.map((c) => <option key={c.id} value={c.id}>{c.name} ({fmtAUD(c.envelopeBalance || 0)})</option>)}
             </select>
           </div>
           <div>
             <div style={styles.label}>To envelope</div>
-            <select style={styles.input} value={form.toCatId} onChange={(e) => setForm({ ...form, toCatId: e.target.value })} data-testid="tx-to">
+            <select aria-label="To envelope" style={styles.input} value={form.toCatId} onChange={(e) => setForm({ ...form, toCatId: e.target.value })} data-testid="tx-to">
               <option value="">Select envelope…</option>
               {expenseCats.filter((c) => c.id !== form.fromCatId).map((c) => <option key={c.id} value={c.id}>{c.name} ({fmtAUD(c.envelopeBalance || 0)})</option>)}
             </select>
@@ -125,7 +127,7 @@ export function TxForm({ tx, categories, transactionHistory = [], activeUserId, 
         <>
           <div style={mobile ? { gridColumn: "span 2" } : {}}>
             <div style={styles.label}>Category</div>
-            <select style={styles.input} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} data-testid="tx-category">
+            <select aria-label="Category" style={styles.input} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} data-testid="tx-category">
               {catOptions.map((c) => <option key={c.id} value={c.id}>{c.name}{c.type === "expense" ? ` — ${fmtAUD(c.envelopeBalance || 0)}` : ""}</option>)}
             </select>
           </div>
@@ -144,7 +146,7 @@ export function TxForm({ tx, categories, transactionHistory = [], activeUserId, 
                   </span>
                 </div>
               ) : (
-                <select style={styles.input} value={form.allocatedEnvelopeId || ""} onChange={(e) => setForm({ ...form, allocatedEnvelopeId: e.target.value, allocations: [] })} data-testid="tx-allocate-envelope">
+                <select aria-label="Allocate to envelope" style={styles.input} value={form.allocatedEnvelopeId || ""} onChange={(e) => setForm({ ...form, allocatedEnvelopeId: e.target.value, allocations: [] })} data-testid="tx-allocate-envelope">
                   <option value="">— unallocated —</option>
                   {expenseCats.map((c) => <option key={c.id} value={c.id}>{c.name} ({fmtAUD(c.envelopeBalance || 0)})</option>)}
                 </select>
@@ -161,10 +163,19 @@ export function TxForm({ tx, categories, transactionHistory = [], activeUserId, 
           onChange={(e) => { setForm({ ...form, description: e.target.value }); setDescriptionOpen(true); }}
           onFocus={() => setDescriptionOpen(true)}
           onBlur={() => setDescriptionOpen(false)}
+          // Escape closes the suggestions first, and only then the form.
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && descriptionOpen && suggestedDescriptions.length > 0) {
+              e.preventDefault();
+              e.stopPropagation();
+              setDescriptionOpen(false);
+            }
+          }}
           autoComplete="off"
           aria-autocomplete="list"
           aria-controls="tx-description-suggestions"
           aria-expanded={descriptionOpen && suggestedDescriptions.length > 0}
+          aria-label="Description"
           data-testid="tx-description"
         />
         {descriptionOpen && suggestedDescriptions.length > 0 && (
@@ -263,11 +274,11 @@ export function CatForm({ cat, onSave, onCancel, onDelete, styles }) {
       style={{ ...styles.card, marginBottom: 12, display: "grid", gridTemplateColumns: mobile ? "1fr 1fr" : "repeat(3, 1fr)", gap: 10 }}>
       <div style={{ gridColumn: "span 2" }}>
         <div style={styles.label}>Name</div>
-        <input style={styles.input} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required autoFocus />
+        <input aria-label="Name" style={styles.input} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required autoFocus />
       </div>
       <div>
         <div style={styles.label}>Type</div>
-        <select style={styles.input} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
+        <select aria-label="Type" style={styles.input} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
           <option value="expense">Expense envelope</option>
           <option value="income">Income source</option>
         </select>
@@ -276,7 +287,7 @@ export function CatForm({ cat, onSave, onCancel, onDelete, styles }) {
         <>
           <div style={{ gridColumn: "span 2" }}>
             <div style={styles.label}>Monthly fill amount</div>
-            <input style={styles.input} type="number" step="0.01" min="0" inputMode="decimal"
+            <input aria-label="Monthly fill amount" style={styles.input} type="number" step="0.01" min="0" inputMode="decimal"
               placeholder="e.g. 1400" value={form.baseAmount ?? ""}
               onChange={(e) => setForm({ ...form, baseAmount: e.target.value })} />
           </div>
@@ -323,8 +334,12 @@ export function RuleForm({ rule, categories, users, activeUserId, onSave, onCanc
   const [form, setForm] = useState(
     rule ? { ...rule, amount: centsToInput(rule.amount) } : { label: "", amount: "", type: "expense", categoryId: categories.find((c) => c.type === "expense")?.id || "", frequency: "monthly", nextDueDate: todayISO(), addedBy: activeUserId }
   );
+  const [showProblems, setShowProblems] = useState(false);
+  // Zero saves nothing, so say so once Save is pressed.
+  const amountProblem = showProblems && inputCents(form.amount) === 0 ? "Enter an amount more than zero" : "";
   const submit = (e) => {
     e.preventDefault();
+    setShowProblems(true);
     const amount = inputCents(form.amount);
     if (!amount || amount <= 0 || !form.label) return;
     const { startDate: _discardedLegacyStartDate, ...saved } = form;
@@ -334,27 +349,28 @@ export function RuleForm({ rule, categories, users, activeUserId, onSave, onCanc
   const mobile = styles.isMobile;
   return (
     <form className="byb-panel" onSubmit={submit} onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }} style={{ ...styles.card, marginBottom: 16, display: "grid", gridTemplateColumns: mobile ? "1fr 1fr" : "repeat(4, 1fr)", gap: 10 }}>
-      <div style={{ gridColumn: "span 2" }}><div style={styles.label}>Label</div><input style={styles.input} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} required /></div>
+      <div style={{ gridColumn: "span 2" }}><div style={styles.label}>Label</div><input aria-label="Label" style={styles.input} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} required /></div>
       <div>
         <div style={styles.label}>Type</div>
-        <select style={styles.input} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value, categoryId: categories.find((c) => c.type === e.target.value)?.id || "" })}>
+        <select aria-label="Type" style={styles.input} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value, categoryId: categories.find((c) => c.type === e.target.value)?.id || "" })}>
           <option value="expense">Expense</option><option value="income">Income</option>
         </select>
       </div>
-      <div><div style={styles.label}>Amount</div><input style={styles.input} type="number" step="0.01" min="0" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></div>
+      <div><div style={styles.label}>Amount</div><input aria-label="Amount" style={styles.input} type="number" step="0.01" min="0" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required aria-invalid={amountProblem ? "true" : undefined} />
+        {amountProblem && <div role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)", marginTop: 4 }}>{amountProblem}</div>}</div>
       <div>
         <div style={styles.label}>Frequency</div>
-        <select style={styles.input} value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })}>
+        <select aria-label="Frequency" style={styles.input} value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })}>
           <option value="weekly">Weekly</option><option value="fortnightly">Fortnightly</option><option value="monthly">Monthly</option>
         </select>
       </div>
       <div style={{ gridColumn: "span 2" }}>
         <div style={styles.label}>Category</div>
-        <select style={styles.input} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
+        <select aria-label="Category" style={styles.input} value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
           {catOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </div>
-      <div><div style={styles.label}>Next due</div><input style={styles.input} type="date" value={form.nextDueDate} onChange={(e) => setForm({ ...form, nextDueDate: e.target.value })} /></div>
+      <div><div style={styles.label}>Next due</div><input aria-label="Next due" style={styles.input} type="date" value={form.nextDueDate} onChange={(e) => setForm({ ...form, nextDueDate: e.target.value })} /></div>
       <div style={{ gridColumn: "span 2", display: "flex", alignItems: "end", gap: 8 }}>
         <button type="submit" style={{ ...styles.button, flex: mobile ? 1 : "none" }}>Save</button>
         <button type="button" style={{ ...styles.buttonGhost, flex: mobile ? 1 : "none" }} onClick={onCancel}>Cancel</button>

@@ -136,7 +136,8 @@ describe("design tokens in global.css", () => {
 
   test("the header height token has a phone value as well", () => {
     const mq = css.slice(css.indexOf("@media (max-width: 767px)"));
-    expect(mq).toMatch(/--byb-header-h:\s*\d+px;/);
+    // The bar itself; --byb-header-h adds the iPhone status bar area to it.
+    expect(mq).toMatch(/--byb-header-bar-h:\s*\d+px;/);
   });
 
   // The whole reason the token exists: a heading pinned at top:0 slides under
