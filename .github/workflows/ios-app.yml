@@ -98,7 +98,7 @@ jobs:
           printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
 
       # Signing is automatic: Xcode uses the API key to fetch or create the
-      # distribution certificate and profile for com.johnrbrady.bybbudget.
+      # distribution certificate and profile for au.com.bradyoffice.byb.
       # The build number is the workflow run number, so every upload is new.
       - name: Archive
         run: |

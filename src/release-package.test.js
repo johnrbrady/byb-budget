@@ -115,3 +115,15 @@ test("the service worker caches only good pages and drops the old cache", () => 
   expect(sw).toContain("if (res.ok) {");
   expect(sw).toContain("keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))");
 });
+
+// The iPhone app goes to TestFlight under the listing the earlier Expo shell
+// made (John, 9 Dec 2026). The ID is set in two places, and a mismatch would
+// sign the app for one ID and upload it as another.
+test("the iPhone app uses the TestFlight listing's bundle ID everywhere", () => {
+  const cap = JSON.parse(fs.readFileSync(path.join(root, "capacitor.config.json"), "utf8"));
+  expect(cap.appId).toBe("au.com.bradyoffice.byb");
+  const pbx = fs.readFileSync(path.join(root, "ios", "App", "App.xcodeproj", "project.pbxproj"), "utf8");
+  const ids = [...pbx.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g)].map((m) => m[1]);
+  expect(ids.length).toBeGreaterThan(0);
+  expect(new Set(ids)).toEqual(new Set([cap.appId]));
+});

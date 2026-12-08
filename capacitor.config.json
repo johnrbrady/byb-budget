@@ -1,5 +1,5 @@
 {
-  "appId": "com.johnrbrady.bybbudget",
+  "appId": "au.com.bradyoffice.byb",
   "appName": "BYB! Budget",
   "webDir": "dist-app",
   "ios": {

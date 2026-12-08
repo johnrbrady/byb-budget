@@ -21,7 +21,7 @@ No server changes were needed. In server mode the app uses the server's existing
 | `src/app/backup.js` | Backup files, and moving a phone budget to a server |
 | `src/app/lock.js` | Face ID / passcode lock |
 | `src/app/TailscaleGuide.jsx` | The plain-language Tailscale explanation |
-| `capacitor.config.json`, `ios/` | The Xcode project. Bundle ID `com.johnrbrady.bybbudget` |
+| `capacitor.config.json`, `ios/` | The Xcode project. Bundle ID `au.com.bradyoffice.byb` |
 
 The web app and the Docker image are unchanged by all this. The app-only code is loaded only from `app/index.html`, and `.dockerignore` keeps `ios/` and `dist-app/` out of the image.
 
@@ -43,7 +43,7 @@ You can open `app/index.html` with Vite in a browser to try the screens; the pho
 
 ## One-time Apple setup (once the developer account is confirmed)
 
-1. **App Store Connect → Apps → +**, new app: platform iOS, name **BYB! Budget**, bundle ID `com.johnrbrady.bybbudget`. Register the bundle ID first under Certificates, Identifiers & Profiles if it isn't offered. SKU: anything, e.g. `byb-budget`.
+1. **The app record already exists.** The earlier Expo shell (`mobile/` on `main`) went to TestFlight under bundle ID `au.com.bradyoffice.byb`, and this app uses the same ID (John, 9 Dec 2026), so its builds replace the Expo shell in the same TestFlight listing. Only if that record is ever deleted: **App Store Connect → Apps → +**, platform iOS, bundle ID `au.com.bradyoffice.byb`, SKU anything, e.g. `byb-budget`.
 2. **Users and Access → Integrations → App Store Connect API → +**, a key with the **Admin** role. Download the `.p8` file; it can only be downloaded once.
 3. In the GitHub repository, **Settings → Secrets and variables → Actions**, add:
    - `ASC_KEY_ID`: the key's ID
