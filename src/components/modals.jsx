@@ -192,6 +192,13 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
     setDeleting(true);
     setDeleteMsg("");
     try {
+      // Save any queued edit first: deletion signs this person out, and an
+      // unsaved change would be lost even though the shared budget stays.
+      if (onFlushPending && !(await onFlushPending())) {
+        setDeleteMsg("Your latest change hasn't saved yet. Try again in a moment.");
+        setDeleting(false);
+        return;
+      }
       const res = await fetch("/api/auth/delete-account", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
