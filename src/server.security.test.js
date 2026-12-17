@@ -383,3 +383,52 @@ test("an invalid session lifetime fails startup instead of creating non-expiring
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+// App Store guideline 5.1.1(v): an app that creates accounts must let people
+// delete them from inside the app.
+test("a member can delete their own account after giving their password again", async () => {
+  const server = await startServer();
+  try {
+    const memberLogin = await login(server, MEMBER_ID, MEMBER_PASSWORD);
+    const wrong = await request(server.port, "POST", "/api/auth/delete-account", { password: "not-it" }, memberLogin.body.token);
+    expect(wrong.status).toBe(401);
+
+    const deleted = await request(server.port, "POST", "/api/auth/delete-account", { password: MEMBER_PASSWORD }, memberLogin.body.token);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body).toEqual({ ok: true, householdErased: false });
+
+    const stored = JSON.parse(fs.readFileSync(path.join(server.dataDir, "budget.json"), "utf8"));
+    expect(stored.users.map((user) => user.id)).toEqual([OWNER_ID]);
+    const passwords = JSON.parse(fs.readFileSync(path.join(server.dataDir, "passwords.json"), "utf8"));
+    expect(passwords[MEMBER_ID]).toBeUndefined();
+    expect(passwords[OWNER_ID]).toBeTruthy();
+
+    const reused = await request(server.port, "GET", "/api/data", undefined, memberLogin.body.token, { "X-BYB-Money-Scale": "100" });
+    expect(reused.status).toBe(401);
+    expect((await login(server, MEMBER_ID, MEMBER_PASSWORD)).status).toBe(401);
+    expect((await login(server, OWNER_ID, OWNER_PASSWORD)).status).toBe(200);
+  } finally {
+    server.stop();
+  }
+});
+
+test("the owner deleting their account erases the household back to a new install", async () => {
+  const server = await startServer();
+  try {
+    const ownerLogin = await login(server, OWNER_ID, OWNER_PASSWORD);
+    const memberLogin = await login(server, MEMBER_ID, MEMBER_PASSWORD);
+    const deleted = await request(server.port, "POST", "/api/auth/delete-account", { password: OWNER_PASSWORD }, ownerLogin.body.token);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body).toEqual({ ok: true, householdErased: true });
+
+    expect((await request(server.port, "GET", "/api/data/version", undefined, memberLogin.body.token)).status).toBe(401);
+    const setup = await request(server.port, "GET", "/api/setup-status");
+    expect(setup.body.needsSetup).toBe(true);
+    const stored = JSON.parse(fs.readFileSync(path.join(server.dataDir, "budget.json"), "utf8"));
+    expect(stored.users).toHaveLength(1);
+    expect(stored.transactions).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(path.join(server.dataDir, "passwords.json"), "utf8"))).toEqual({});
+  } finally {
+    server.stop();
+  }
+});

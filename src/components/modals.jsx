@@ -102,7 +102,7 @@ export function WelcomeModal({ onClose, styles }) {
   );
 }
 
-export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme, setTheme, activeUserId, onShowWelcome, onResetBalances, onLogout, onFlushPending, onHouseholdChanged, onClose, styles }) {
+export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme, setTheme, activeUserId, onShowWelcome, onResetBalances, onLogout, onAccountDeleted, onFlushPending, onHouseholdChanged, onClose, styles }) {
   const startSettings = householdSettings();
   const [currency, setCurrency] = useState(startSettings.currency);
   const [timeZone, setTimeZone] = useState(startSettings.timeZone);
@@ -127,6 +127,9 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
   // the password again and replace the temporary password just shown.
   const resetBusy = useRef(false);
   const [apiKeyNotice, setApiKeyNotice] = useState(null);
+  const [deletePwd, setDeletePwd] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteMsg, setDeleteMsg] = useState("");
 
   // A short integrations key still works (DEC-028); the owner is reminded here
   // to lengthen it when convenient. Anything unexpected just shows nothing.
@@ -169,6 +172,40 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
       }
     } catch { setNameMsg("Can't reach BYB! right now. Check your connection and try again."); }
     setNameLoading(false);
+  };
+
+  // Account deletion (App Store guideline 5.1.1(v)). For the owner it erases
+  // the whole household on this server, so the question says exactly that.
+  const isOwner = user?.role === "owner";
+  const deleteAccount = async () => {
+    if (deleting) return;
+    if (!deletePwd) { setDeleteMsg("Enter your password to delete your account"); return; }
+    const ok = await askConfirm({
+      title: isOwner ? "Delete your account and this household's budget?" : "Delete your account?",
+      message: isOwner
+        ? "You own this BYB! server. Deleting your account erases its whole budget and every person's sign-in, and can't be undone. Save a backup first if you might want it."
+        : "You'll be signed out and won't be able to sign in again. What you entered stays in the household's budget. This can't be undone.",
+      confirmLabel: isOwner ? "Erase everything" : "Delete my account",
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(true);
+    setDeleteMsg("");
+    try {
+      const res = await fetch("/api/auth/delete-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ password: deletePwd }),
+      });
+      if (res.status === 404) {
+        setDeleteMsg("Your BYB! server needs updating before accounts can be deleted here. Ask whoever runs it to update BYB!.");
+      } else {
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) { setDeletePwd(""); onAccountDeleted?.(); return; }
+        setDeleteMsg(data.error || "Your account couldn't be deleted. Try again.");
+      }
+    } catch { setDeleteMsg("Can't reach BYB! right now. Check your connection and try again."); }
+    setDeleting(false);
   };
 
   const savePwd = async () => {
@@ -436,6 +473,19 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
           <>
             <div style={sectionTitle}>Account</div>
             <button data-testid="settings-sign-out" style={{ ...styles.buttonGhost, width: "100%", padding: "12px 14px", minHeight: 44, fontWeight: 600 }} onClick={onLogout}>Sign out</button>
+            <div style={{ fontWeight: 600, fontSize: 13, margin: "16px 0 6px" }}>Delete my account</div>
+            <div style={{ fontSize: 13, color: styles.textMuted, marginBottom: 8 }}>
+              {isOwner
+                ? "You own this server. Deleting your account erases this household's budget and everyone's sign-in."
+                : "Removes your sign-in from this household. The household's budget stays."}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <input data-testid="delete-account-password" style={styles.input} type="password" autoComplete="current-password" aria-label="Your password, to delete your account" placeholder="Your password" value={deletePwd} onChange={(e) => setDeletePwd(e.target.value)} />
+              <button data-testid="delete-account" style={{ ...styles.buttonDanger, width: "100%", padding: "12px 14px", minHeight: 44, fontSize: 13, fontWeight: 600 }} onClick={deleteAccount} disabled={deleting} aria-busy={deleting ? "true" : undefined}>
+                {deleting ? "Deleting…" : "Delete my account"}
+              </button>
+            </div>
+            {deleteMsg && <div role="alert" style={{ fontSize: 13, color: "var(--byb-over-text)", marginTop: 5 }}>{deleteMsg}</div>}
           </>
         )}
 

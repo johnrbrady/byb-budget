@@ -308,6 +308,15 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
     await onReload?.();
   };
 
+  // The server has already ended every session of a deleted account, so there
+  // is nothing to save or sign out of: just forget the sign-in here.
+  const handleAccountDeleted = async () => {
+    localStorage.removeItem("byb_token");
+    localStorage.removeItem("byb_user");
+    setAuthToken("");
+    await onReload?.();
+  };
+
   // Show login page when not authenticated (after all hooks)
   if (!authToken) {
     return <LoginPage onLogin={handleLogin} />;
@@ -1265,6 +1274,7 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
           onShowWelcome={() => { setSettingsOpen(false); setWelcomeOpen(true); }}
           onResetBalances={resetAllBalances}
           onLogout={() => { setSettingsOpen(false); handleLogout(); }}
+          onAccountDeleted={() => { setSettingsOpen(false); handleAccountDeleted(); }}
           onFlushPending={onFlushPending}
           onHouseholdChanged={() => { setSettingsOpen(false); onCheckForNewer?.(); }}
           onClose={() => setSettingsOpen(false)}
