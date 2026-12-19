@@ -1,6 +1,6 @@
 # BYB! Budget: privacy policy
 
-Last updated: 30 November 2026
+Last updated: 17 December 2026
 
 BYB! (Ban' Yuh Belly Budgeting) is a household budgeting app. This policy covers the BYB! Budget iPhone app and the self-hosted BYB! server.
 
@@ -21,11 +21,24 @@ If you turn on the Face ID lock, iOS checks your face or passcode. The app is to
 
 ## Sharing
 
-We never receive your data, so we never share or sell it.
+We never receive your data, so we never share or sell it. The app contains no third-party analytics, advertising or tracking code. Apple (for Face ID and the App Store) and Tailscale (only if you choose to use it) handle what passes through them under their own privacy policies.
+
+## Keeping and deleting your data
+
+Your budget is kept for as long as you keep it. Because we never have a copy, only you, or whoever runs your BYB! server, can delete it.
+
+- **Just this phone.** Deleting the BYB! app deletes the budget on the phone. Backup files you saved stay where you put them until you delete them. Copies inside your phone's own iCloud or computer backups follow Apple's rules for those backups.
+- **Your own BYB! server.** In the app, **Settings → Account → Delete my account** deletes your sign-in on that server straight away, and signs you out everywhere. What you entered stays in the household's shared budget. If you own the server, deleting your account erases the household's whole budget and every person's sign-in on it. Whoever runs the server can also delete its data directly.
+
+You can stop using Face ID at any time in **Settings → This app**.
 
 ## Children
 
 BYB! is not directed at children under 13.
+
+## Changes to this policy
+
+If this policy changes, the new version is posted at the same address with a new date at the top.
 
 ## Questions
 
