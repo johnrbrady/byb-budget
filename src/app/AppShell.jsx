@@ -11,6 +11,7 @@ import { Root } from "../main.jsx";
 import { AppContext } from "./appContext.js";
 import { TailscaleGuide } from "./TailscaleGuide.jsx";
 import { PRIVACY_URL } from "./links.js";
+import { PricingNote } from "./PricingNote.jsx";
 import { checkServer, clearConnection, installFetchRouting, normaliseServerAddress, readConnection, writeConnection } from "./connection.js";
 import { createDeviceStore } from "./deviceStore.js";
 import { LOCAL_TOKEN, LOCAL_USER_ID, createLocalApi, newPhoneBudget } from "./localApi.js";
@@ -89,6 +90,7 @@ function StartScreen({ hasPhoneBudget, onPhone, onServer }) {
       <Choice testId="choose-server" title="My BYB! server" onClick={onServer}>
         Connect to a BYB! server, such as one on your TrueNAS, so everyone in the household shares one budget. Works away from home with Tailscale.
       </Choice>
+      <PricingNote style={{ ...body, textAlign: "center", fontSize: 13, color: "var(--byb-text-muted)", margin: "4px 0 12px" }} linkStyle={{ color: "var(--byb-primary-text)" }} />
       <p style={{ ...body, textAlign: "center", fontSize: 13 }}>
         <a data-testid="start-privacy" href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" style={{ color: "var(--byb-primary-text)" }}>Privacy policy</a>
       </p>

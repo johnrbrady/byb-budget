@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { askConfirm } from "../components/ConfirmDialog.jsx";
 import { useAppContext } from "./appContext.js";
 import { PRIVACY_URL, SUPPORT_URL } from "./links.js";
+import { PricingNote } from "./PricingNote.jsx";
 
 // The phone app's own part of Settings: where the budget lives, backups,
 // moving to a server, and the Face ID lock. Renders nothing on the web.
@@ -116,6 +117,8 @@ export function AppSettingsSection({ styles, sectionTitle }) {
         <span style={{ fontWeight: 600, fontSize: 13 }}>{onPhone ? "Use a server instead" : "Change server"}</span>
         <span style={hint}>{onPhone ? "The budget on this phone stays, in case you come back" : "Or switch to keeping a budget on this phone"}</span>
       </button>
+
+      <PricingNote style={{ fontSize: 13, color: styles.textMuted, lineHeight: 1.5, margin: "4px 2px 8px" }} linkStyle={{ color: "var(--byb-primary-text)" }} />
 
       <div data-testid="app-links" style={{ display: "flex", gap: 16, fontSize: 13, margin: "4px 2px 8px" }}>
         <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" style={{ color: "var(--byb-primary-text)" }}>Privacy policy</a>
