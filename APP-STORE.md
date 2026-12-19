@@ -60,8 +60,8 @@ You can open `app/index.html` with Vite in a browser to try the screens; the pho
 - **App Privacy (nutrition label):** *Data Not Collected*. The app has no analytics or tracking, and the developer receives nothing.
 - **Support URL:** https://github.com/johnrbrady/byb-budget/issues (also linked in Settings → This app).
 - **Account deletion (5.1.1(v)):** server mode has Settings → Account → Delete my account. A member or admin is removed; the owner's deletion erases that server's household and leaves a new install. Phone mode has no account. Servers older than this change answer "needs updating", so update the TrueNAS app when this ships.
-- **Screenshots:** 6.9-inch iPhone (1320 × 2868) at least. The simulator build or TestFlight on a large iPhone can take them. Leave the price note out of every screenshot (guideline 2.3.7 keeps prices out of screenshots): don't use the start screen or the bottom of Settings.
-- **Price note in the app:** the start screen and Settings → This app say BYB! is free for now, will later be A$12.99 a year with 3 months free, that nothing is charged without subscribing in the App Store, and that the self-hosted web version is free (link to the GitHub repo). `src/app/PricingNote.jsx` holds the wording and why. Keep its price in step with App Store Connect. It says A$, so limit availability to Australia or reword it before selling elsewhere.
+- **Screenshots:** 6.9-inch iPhone (1320 × 2868) at least. The simulator build or TestFlight on a large iPhone can take them. Leave the subscription note out of the screenshots: don't use the start screen or the bottom of Settings.
+- **Subscription note in the app:** the start screen and Settings → This app say BYB! is free for now, a yearly subscription with 3 months free is coming later, nothing is charged without subscribing in the App Store, and the self-hosted web version is free (link to the GitHub repo). It names no price until the subscription ships (John's choice, 19 Dec 2026); then show StoreKit's price so each country sees its own. `src/app/PricingNote.jsx` holds the wording and why.
 - **Export compliance:** already answered in the app (`ITSAppUsesNonExemptEncryption` = NO; it uses only the system's standard HTTPS).
 - **Age rating:** 4+.
 
@@ -73,7 +73,7 @@ You can open `app/index.html` with Vite in a browser to try the screens; the pho
 >
 > Face ID is optional (Settings → This app) and only locks the app.
 >
-> This version has no in-app purchases and charges nothing. The start screen and Settings mention a planned yearly subscription (A$12.99, first 3 months free) that will come in a later update through in-app purchase, and that BYB! is open source and free to host yourself.
+> This version has no in-app purchases and charges nothing. The start screen and Settings mention a planned yearly subscription (first 3 months free) that will come in a later update through in-app purchase, and that BYB! is open source and free to host yourself.
 >
 > "Just this phone" is the complete app, not a demo: every budgeting feature works there. The server option only changes where the same budget is stored. A server account can be deleted in the app under Settings → Account → Delete my account. The privacy policy is linked on the first screen and in Settings → This app.
 >

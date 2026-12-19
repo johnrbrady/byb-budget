@@ -220,7 +220,8 @@ describe("the iPhone app's screens", () => {
     expect(screen.getByTestId("choose-server")).toHaveTextContent("My BYB! server");
     // The future price and the free self-hosted option, with no pop-up or gate.
     expect(screen.getByTestId("pricing-note")).toHaveTextContent("free for now");
-    expect(screen.getByTestId("pricing-note")).toHaveTextContent("A$12.99 a year, with the first 3 months free");
+    expect(screen.getByTestId("pricing-note")).toHaveTextContent("yearly subscription is coming to the iPhone app later, with the first 3 months free");
+    expect(screen.getByTestId("pricing-note")).not.toHaveTextContent("$");
     expect(screen.getByTestId("pricing-note")).toHaveTextContent("Nothing is charged unless you choose to subscribe");
     expect(screen.getByTestId("repo-link")).toHaveAttribute("href", "https://github.com/johnrbrady/byb-budget");
   });
