@@ -412,6 +412,23 @@ test("a member can delete their own account after giving their password again", 
   }
 });
 
+test("account deletion uses the same per-account back-off as sign-in", async () => {
+  const server = await startServer();
+  try {
+    const memberLogin = await login(server, MEMBER_ID, MEMBER_PASSWORD);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const wrong = await request(server.port, "POST", "/api/auth/delete-account", { password: "not-it" }, memberLogin.body.token);
+      expect(wrong.status).toBe(401);
+    }
+    const locked = await request(server.port, "POST", "/api/auth/delete-account", { password: MEMBER_PASSWORD }, memberLogin.body.token);
+    expect(locked.status).toBe(429);
+    const stored = JSON.parse(fs.readFileSync(path.join(server.dataDir, "budget.json"), "utf8"));
+    expect(stored.users.map((user) => user.id)).toContain(MEMBER_ID);
+  } finally {
+    server.stop();
+  }
+});
+
 test("the owner deleting their account erases the household back to a new install", async () => {
   const server = await startServer();
   try {

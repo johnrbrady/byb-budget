@@ -1017,6 +1017,13 @@ app.post("/api/auth/update-profile", requireAuth, (req, res) => {
 app.post("/api/auth/delete-account", loginLimiter, requireAuth, asyncRoute(async (req, res) => {
   const { password } = req.body || {};
   if (!isValidString(password, MAX_LOGIN_PASSWORD_LENGTH)) return res.status(400).json({ error: "Enter your password to delete your account" });
+  // The same per-account back-off as sign-in, so a stolen session can't
+  // spread password guesses across addresses to get past the IP limit.
+  const lockedFor = accountLockedFor(req.userId);
+  if (lockedFor > 0) {
+    res.set("Retry-After", String(lockedFor));
+    return res.status(429).json({ error: `Too many wrong passwords for this account. Try again in ${lockedFor} seconds.`, retryAfter: lockedFor });
+  }
   const credential = credentialOf(readJSON(PASSWORDS_FILE), req.userId);
   if (!credential || !(await verifyPassword(credential, password))) {
     recordFailedPassword(req.userId);
@@ -1082,6 +1089,13 @@ app.post("/api/admin/add-user", requireAdmin, asyncRoute(async (req, res) => {
   const newUser = { id, name: trimmed, role: role === "admin" ? "admin" : "member", colour: validColour };
   const temporaryPassword = generateTemporaryPassword();
   const credential = await hashTemporary(temporaryPassword);
+
+  // The household may have been erased while hashing (the owner deleted
+  // their account). The admin who asked then no longer has an account, and
+  // this user must not be written into the fresh install.
+  if (!credentialOf(readJSON(PASSWORDS_FILE), req.userId)) {
+    return res.status(401).json({ error: "Your account no longer exists on this server" });
+  }
 
   // Re-read after the asynchronous hash to avoid overwriting an intervening
   // user-management change. Writing the credential first is fail-closed: if
