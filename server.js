@@ -305,24 +305,24 @@ function writeBudget(data) {
 // folder this process creates is given the mode; an existing one is left as
 // the administrator set it up.
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
-if (!fs.existsSync(DATA_FILE)) {
-  writeJSON(
-    DATA_FILE,
-    {
-      transactions: [],
-      categories: [],
-      recurring: [],
-      users: [{ id: "u-user1", name: "User 1", role: "owner", colour: "#7FB069" }],
-      assets: [],
-      transfers: [],
-      reconcileLog: [],
-      budgetHistory: [],
-      unallocatedBalance: 0,
-      moneyScale: MONEY_SCALE,
-      dataVersion: 0,
-    }
-  );
+// A new install's budget: one owner with no password yet, nothing else. Also
+// what the household goes back to when its owner deletes their account.
+function freshBudget(dataVersion = 0) {
+  return {
+    transactions: [],
+    categories: [],
+    recurring: [],
+    users: [{ id: "u-user1", name: "User 1", role: "owner", colour: "#7FB069" }],
+    assets: [],
+    transfers: [],
+    reconcileLog: [],
+    budgetHistory: [],
+    unallocatedBalance: 0,
+    moneyScale: MONEY_SCALE,
+    dataVersion,
+  };
 }
+if (!fs.existsSync(DATA_FILE)) writeJSON(DATA_FILE, freshBudget());
 if (!fs.existsSync(PASSWORDS_FILE)) writeJSON(PASSWORDS_FILE, {});
 if (!fs.existsSync(SESSIONS_FILE)) writeJSON(SESSIONS_FILE, {});
 
@@ -1004,6 +1004,53 @@ app.post("/api/auth/update-profile", requireAuth, (req, res) => {
   writeBudget(data);
   res.json({ ok: true, name: name.trim() });
 });
+
+// POST /api/auth/delete-account — anyone signed in can delete their own
+// account (App Store guideline 5.1.1(v)). The password is asked again so a
+// phone left unlocked can't do it.
+//   - A member or admin is removed: their sign-in, password and sessions go.
+//     What they entered stays in the household's shared budget, which belongs
+//     to the household, not to one person.
+//   - The owner's account is the household: deleting it erases this server's
+//     budget, every person, password and session, and leaves a new install
+//     ready to be set up again.
+app.post("/api/auth/delete-account", loginLimiter, requireAuth, asyncRoute(async (req, res) => {
+  const { password } = req.body || {};
+  if (!isValidString(password, MAX_LOGIN_PASSWORD_LENGTH)) return res.status(400).json({ error: "Enter your password to delete your account" });
+  const credential = credentialOf(readJSON(PASSWORDS_FILE), req.userId);
+  if (!credential || !(await verifyPassword(credential, password))) {
+    recordFailedPassword(req.userId);
+    return res.status(401).json({ error: "That password isn't right" });
+  }
+  accountFailures.delete(req.userId);
+
+  const data = readJSON(DATA_FILE);
+  const user = (data.users || []).find((candidate) => candidate.id === req.userId);
+  if (!user) return res.status(404).json({ error: "Account not found" });
+
+  if (user.role === "owner") {
+    // Sessions first, so nobody stays signed in to a household being erased;
+    // then passwords; then the budget. Any later failure leaves the install
+    // closed to sign-ins rather than open.
+    writeJSON(SESSIONS_FILE, {});
+    writeJSON(PASSWORDS_FILE, {});
+    const version = (Number.isSafeInteger(data.dataVersion) ? data.dataVersion : 0) + 1;
+    writeBudget(freshBudget(version));
+    accountFailures.clear();
+    return res.json({ ok: true, householdErased: true });
+  }
+
+  // Password first: if the budget write then fails, the account is left
+  // without a password, which fails closed.
+  const passwords = readJSON(PASSWORDS_FILE);
+  delete passwords[req.userId];
+  writeJSON(PASSWORDS_FILE, passwords);
+  revokeUserSessions(req.userId);
+  data.users = data.users.filter((candidate) => candidate.id !== req.userId);
+  data.dataVersion = (Number.isSafeInteger(data.dataVersion) ? data.dataVersion : 0) + 1;
+  writeBudget(data);
+  res.json({ ok: true, householdErased: false });
+}));
 
 // POST /api/auth/welcome-seen — persist that this user has seen the welcome
 // message. Stored on the user record so it follows the account across
