@@ -4,3 +4,6 @@
 // Keep PRIVACY_URL the same as the Privacy Policy URL in App Store Connect.
 export const PRIVACY_URL = "https://github.com/johnrbrady/byb-budget/blob/app-store/PRIVACY.md";
 export const SUPPORT_URL = "https://github.com/johnrbrady/byb-budget/issues";
+
+// The open-source project: the code, and how to host BYB! yourself.
+export const REPO_URL = "https://github.com/johnrbrady/byb-budget";

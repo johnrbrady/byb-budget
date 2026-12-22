@@ -60,7 +60,8 @@ You can open `app/index.html` with Vite in a browser to try the screens; the pho
 - **App Privacy (nutrition label):** *Data Not Collected*. The app has no analytics or tracking, and the developer receives nothing.
 - **Support URL:** https://github.com/johnrbrady/byb-budget/issues (also linked in Settings → This app).
 - **Account deletion (5.1.1(v)):** server mode has Settings → Account → Delete my account. A member or admin is removed; the owner's deletion erases that server's household and leaves a new install. Phone mode has no account. Servers older than this change answer "needs updating", so update the TrueNAS app when this ships.
-- **Screenshots:** 6.9-inch iPhone (1320 × 2868) at least. The simulator build or TestFlight on a large iPhone can take them.
+- **Screenshots:** 6.9-inch iPhone (1320 × 2868) at least. The simulator build or TestFlight on a large iPhone can take them. Leave the subscription note out of the screenshots: don't use the start screen or the bottom of Settings.
+- **Subscription note in the app:** the start screen and Settings → This app say BYB! is free for now, a yearly subscription with 3 months free is coming later, nothing is charged without subscribing in the App Store, and the self-hosted web version is free (link to the GitHub repo). It names no price until the subscription ships (John's choice, 19 Dec 2026); then show StoreKit's price so each country sees its own. `src/app/PricingNote.jsx` holds the wording and why.
 - **Export compliance:** already answered in the app (`ITSAppUsesNonExemptEncryption` = NO; it uses only the system's standard HTTPS).
 - **Age rating:** 4+.
 
@@ -72,19 +73,21 @@ You can open `app/index.html` with Vite in a browser to try the screens; the pho
 >
 > Face ID is optional (Settings → This app) and only locks the app.
 >
+> This version has no in-app purchases and charges nothing. The start screen and Settings mention a planned yearly subscription (first 3 months free) that will come in a later update through in-app purchase, and that BYB! is open source and free to host yourself.
+>
 > "Just this phone" is the complete app, not a demo: every budgeting feature works there. The server option only changes where the same budget is stored. A server account can be deleted in the app under Settings → Account → Delete my account. The privacy policy is linked on the first screen and in Settings → This app.
 >
 > To try server mode, choose "My BYB! server" and enter **[demo server address]**, then sign in as **App Review** with password **[review password]**. This is a demo server set up for review; it holds no real data.
 
 ## Pricing plan (not set up yet)
 
-John's plan (17–18 Dec 2026): **A$11.99 a year, with the first 3 months free**, for people using the iPhone app, to cover the Apple developer fee and the project's ongoing work. Self-hosting on TrueNAS without the app stays free. Nothing below is set up; it's what the switch will need.
+John's plan (19 Dec 2026): **A$12.99 a year, with the first 3 months free**, for people using the iPhone app, to cover the Apple developer fee and the project's ongoing work. Self-hosting on TrueNAS without the app stays free. Nothing below is set up; it's what the switch will need.
 
-- **What A$11.99 brings in:** Australian App Store prices include 10% GST, which Apple pays from the price, then takes its commission. At the Small Business Program's 15%, each yearly renewal is about **A$9.27** (11.99 ÷ 1.1 × 0.85). At 30% it would be about A$7.63. A$12.99 would bring in about A$10.04. Apple shows the exact proceeds beside each price point when the price is chosen, so check there; other countries' prices are set from it automatically.
+- **What A$12.99 brings in:** Australian App Store prices include 10% GST, which Apple pays from the price, then takes its commission. At the Small Business Program's 15%, each yearly renewal is about **A$10.04** (12.99 ÷ 1.1 × 0.85). At 30% it would be about A$8.27. Apple shows the exact proceeds beside each price point when the price is chosen, so check there; other countries' prices are set from it automatically.
 
 - **App Store Connect:** accept the Paid Apps Agreement and add banking and tax details (Business → Agreements). Choose whether to join the App Store Small Business Program (15% commission instead of 30%).
 - **Product:** an auto-renewable subscription, yearly, with an introductory offer of 3 months free. Apple runs the trial; people are charged only if they don't cancel.
-- **In the app:** StoreKit purchase code (for Capacitor, a plugin such as RevenueCat's or a small native StoreKit 2 bridge), a screen that says plainly "Free for 3 months, then A$11.99 a year, renews automatically until cancelled", a **Restore purchases** button, and links to the privacy policy and Terms of Use (Apple's standard EULA is fine) on that screen and in the listing (guideline 3.1.2).
+- **In the app:** StoreKit purchase code (for Capacitor, a plugin such as RevenueCat's or a small native StoreKit 2 bridge), a screen that says plainly "Free for 3 months, then A$12.99 a year, renews automatically until cancelled", a **Restore purchases** button, and links to the privacy policy and Terms of Use (Apple's standard EULA is fine) on that screen and in the listing (guideline 3.1.2).
 - **Review risk:** guideline 3.1.2(a) says a subscription must give "ongoing value". BYB! runs on the phone or the household's own server, so there's no service of ours behind it. Updates and support count, but say so in the listing and review notes. A one-off unlock at the same price (a non-consumable in-app purchase, with an "XX-day Trial" item for the free period under 3.1.1) avoids the question.
 - **People who already have it:** when the subscription arrives, the app can read Apple's `AppTransaction` (original purchase date) and leave early testers free if wanted. Nothing needs building now for that.
 - **What stays free:** decide whether everything sits behind the subscription after 3 months, or budgeting on the phone stays free and the subscription is for household sync. Locking people out of their own budget data is likely to be rejected; at the least, viewing and backing up must keep working.

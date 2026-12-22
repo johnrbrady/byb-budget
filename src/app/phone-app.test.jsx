@@ -218,6 +218,12 @@ describe("the iPhone app's screens", () => {
     render(<AppShell />);
     expect(await screen.findByTestId("choose-phone")).toHaveTextContent("Just this phone");
     expect(screen.getByTestId("choose-server")).toHaveTextContent("My BYB! server");
+    // The future price and the free self-hosted option, with no pop-up or gate.
+    expect(screen.getByTestId("pricing-note")).toHaveTextContent("free for now");
+    expect(screen.getByTestId("pricing-note")).toHaveTextContent("yearly subscription is coming to the iPhone app later, with the first 3 months free");
+    expect(screen.getByTestId("pricing-note")).not.toHaveTextContent("$");
+    expect(screen.getByTestId("pricing-note")).toHaveTextContent("Nothing is charged unless you choose to subscribe");
+    expect(screen.getByTestId("repo-link")).toHaveAttribute("href", "https://github.com/johnrbrady/byb-budget");
   });
 
   test("'Just this phone' needs a name, then saves a new budget on the phone and remembers the choice", async () => {
@@ -296,6 +302,7 @@ describe("the iPhone app's screens", () => {
     expect(screen.getByTestId("app-backup")).toBeInTheDocument();
     expect(screen.getByTestId("app-move")).toBeInTheDocument();
     expect(screen.getByTestId("app-switch")).toHaveTextContent("Use a server instead");
+    expect(screen.getByTestId("pricing-note")).toHaveTextContent("web version is free");
     // One person, no passwords: none of the sign-in or household-member tools.
     expect(screen.queryByText("Change password")).not.toBeInTheDocument();
     expect(screen.queryByText("User management")).not.toBeInTheDocument();
