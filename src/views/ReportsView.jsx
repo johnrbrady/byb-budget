@@ -424,7 +424,7 @@ My transactions and bank statement:
   return (
     <div>
       {/* Net Worth / Assets section */}
-      <div style={styles.sectionTitle}>Net worth</div>
+      <div style={styles.sectionTitle} data-tour="tour-net-worth">Net worth</div>
       <div style={{ ...styles.card, marginBottom: styles.isMobile ? 16 : 24 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
           <div>

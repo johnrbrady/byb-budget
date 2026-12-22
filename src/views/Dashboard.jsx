@@ -136,7 +136,7 @@ export function Dashboard({
             onClick={() => { setTxFormOpen(false); setEditingTx(null); setIncomeEnvelopeId(null); setIncomeFlowOpen((o) => !o); }} data-testid="add-income-btn">
             <IconWallet size={15} /> Add Income
           </button>
-          <button style={{ ...styles.buttonGhost, flex: mobile ? 1 : "none", fontSize: 13 }} onClick={() => { setIncomeFlowOpen(false); setEditingTx(null); setTxFormOpen(true); }}>+ Add Transaction</button>
+          <button data-tour="tour-add-tx" style={{ ...styles.buttonGhost, flex: mobile ? 1 : "none", fontSize: 13 }} onClick={() => { setIncomeFlowOpen(false); setEditingTx(null); setTxFormOpen(true); }}>+ Add Transaction</button>
           {onReconcile && (
             <button style={{ ...styles.buttonGhost, flex: mobile ? 1 : "none", fontSize: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }} onClick={handleReconcile} data-testid="reconcile-btn">
               <IconHistory size={14} /> Reconcile

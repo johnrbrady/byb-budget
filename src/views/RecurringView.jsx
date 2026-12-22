@@ -25,7 +25,7 @@ export function RecurringView({ recurring, categories, users, categoriesById, ac
       )}
       {!mobile && (
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
-          <button style={styles.button} onClick={() => { setEditingRule(null); setRuleFormOpen(true); }}>Add bill</button>
+          <button data-tour="tour-add-bill" style={styles.button} onClick={() => { setEditingRule(null); setRuleFormOpen(true); }}>Add bill</button>
         </div>
       )}
       {(ruleFormOpen || editingRule) && <RuleForm key={editingRule?.id || "new"} rule={editingRule} categories={categories} users={users} activeUserId={activeUserId} onSave={saveRule} onCancel={() => { setRuleFormOpen(false); setEditingRule(null); }}
@@ -35,7 +35,7 @@ export function RecurringView({ recurring, categories, users, categoriesById, ac
         <>
           {!ruleFormOpen && !editingRule && (
             <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-              <button style={{ ...styles.button, flex: 1, fontSize: 15, fontWeight: 700 }} onClick={() => { setEditingRule(null); setRuleFormOpen(true); }}>
+              <button data-tour="tour-add-bill" style={{ ...styles.button, flex: 1, fontSize: 15, fontWeight: 700 }} onClick={() => { setEditingRule(null); setRuleFormOpen(true); }}>
                 + Add bill
               </button>
             </div>

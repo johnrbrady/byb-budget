@@ -241,6 +241,7 @@ export function EnvelopesView({ categories, editingCat, setEditingCat, catFormOp
       {/* Two primary action buttons */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 20 }}>
         <button
+          data-tour="tour-fill-envelopes"
           style={{ ...styles.button, padding: mobile ? "18px 12px" : "20px 16px", fontSize: mobile ? 14 : 16, fontWeight: 700, borderRadius: 10, background: "var(--byb-primary-strong)", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}
           onClick={() => {
             if (isFirstTimeSetup && !fillPanelOpen && !showWizard) {
