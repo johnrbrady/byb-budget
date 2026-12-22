@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { AppStoreNote } from "../components/AppStoreNote.jsx";
 import { PALETTE } from "../lib/constants.js";
 import { fmtAUD, todayISO, formatShortDate } from "../lib/utils.js";
 import { envelopeTarget } from "../lib/targets.js";
@@ -143,6 +144,8 @@ export function Dashboard({
           )}
         </div>
       </div>
+
+      <AppStoreNote userId={activeUserId} styles={styles} />
 
       {/* Bills that are due (F-17). Nothing posts on its own; this says so on
           the screen people actually look at, with the button beside it. */}
