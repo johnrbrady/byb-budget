@@ -10,6 +10,7 @@ import { Sidebar } from "./components/Sidebar.jsx";
 import { Header } from "./components/Header.jsx";
 import { ConfirmHost, askConfirm } from "./components/ConfirmDialog.jsx";
 import { WelcomeModal, SettingsModal, NameSetupModal } from "./components/modals.jsx";
+import { Tour, tourDoneKey } from "./components/Tour.jsx";
 import { LoginPage } from "./views/LoginPage.jsx";
 import { Dashboard } from "./views/Dashboard.jsx";
 import { TransactionsView } from "./views/TransactionsView.jsx";
@@ -263,7 +264,8 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
   //
   // Sheets and other in-view overlays suppress the gesture themselves, through
   // the `data-swipe-ignore` guard useSwipeNavigation already honours.
-  const anyModalOpen = settingsOpen || welcomeOpen || showNamePrompt;
+  const [tourOpen, setTourOpen] = useState(false);
+  const anyModalOpen = settingsOpen || welcomeOpen || showNamePrompt || tourOpen;
 
   const swipe = useSwipeNavigation({
     enabled: !anyModalOpen,
@@ -1089,6 +1091,8 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
     // Persist on the user record so it follows the account across devices
     fetch("/api/auth/welcome-seen", { method: "POST", headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
     setUsers((prev) => prev.map((u) => u.id === activeUserId ? { ...u, hasSeenWelcome: true } : u));
+    // First open: the guided tour follows the welcome, once per person.
+    if (!localStorage.getItem(tourDoneKey(activeUserId))) setTourOpen(true);
   };
 
   // Everything the household holds: envelopes plus unallocated. It used to be
@@ -1272,6 +1276,7 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
           setTheme={updateTheme}
           activeUserId={activeUserId}
           onShowWelcome={() => { setSettingsOpen(false); setWelcomeOpen(true); }}
+          onStartTour={() => { setSettingsOpen(false); setTourOpen(true); }}
           onResetBalances={resetAllBalances}
           onLogout={() => { setSettingsOpen(false); handleLogout(); }}
           onAccountDeleted={() => { setSettingsOpen(false); handleAccountDeleted(); }}
@@ -1299,6 +1304,9 @@ export default function BudgetApp({ onImport, onExport, onSave, onReload, onFlus
       )}
       {welcomeOpen && !showNamePrompt && (
         <WelcomeModal onClose={closeWelcome} styles={styles} />
+      )}
+      {tourOpen && !welcomeOpen && !showNamePrompt && (
+        <Tour userId={activeUserId} goToView={handleSetView} onClose={() => { setTourOpen(false); handleSetView("dashboard"); }} styles={styles} />
       )}
       <ConfirmHost styles={styles} />
       {toast && <div className="byb-toast" style={{ ...styles.toast, cursor: "pointer" }} data-testid="toast" onClick={() => setToast(null)}>{toast}</div>}

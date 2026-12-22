@@ -102,7 +102,7 @@ export function WelcomeModal({ onClose, styles }) {
   );
 }
 
-export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme, setTheme, activeUserId, onShowWelcome, onResetBalances, onLogout, onAccountDeleted, onFlushPending, onHouseholdChanged, onClose, styles }) {
+export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme, setTheme, activeUserId, onShowWelcome, onStartTour, onResetBalances, onLogout, onAccountDeleted, onFlushPending, onHouseholdChanged, onClose, styles }) {
   const startSettings = householdSettings();
   const [currency, setCurrency] = useState(startSettings.currency);
   const [timeZone, setTimeZone] = useState(startSettings.timeZone);
@@ -357,6 +357,12 @@ export function SettingsModal({ user, users, setUsers, authToken, isAdmin, theme
           <span style={{ fontWeight: 600, fontSize: 13 }}>View welcome message & getting started guide</span>
           <span style={{ display: "block", fontSize: 13, color: styles.textMuted, marginTop: 2 }}>Ban' Yuh Belly — the story behind the app</span>
         </button>
+        {onStartTour && (
+          <button data-testid="settings-tour" style={{ ...styles.buttonGhost, width: "100%", textAlign: "left", padding: "12px 14px", borderRadius: 8, marginTop: 8 }} onClick={onStartTour}>
+            <span style={{ fontWeight: 600, fontSize: 13 }}>Take the tour</span>
+            <span style={{ display: "block", fontSize: 13, color: styles.textMuted, marginTop: 2 }}>A guided look at each screen. Skip any part you already know.</span>
+          </button>
+        )}
 
         {/* Profile */}
         <div style={sectionTitle}>Your profile</div>
